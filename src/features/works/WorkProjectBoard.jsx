@@ -235,7 +235,8 @@ export default function WorkProjectBoard({
       >
         <label className="erp-field">
           <span className="erp-field__label">Motivo *</span>
-          <textarea className="erp-control" rows="3" maxLength="1000" value={waitReason} onChange={(event) => { setWaitReason(event.target.value); waitForm.clearError(); }} />
+          <textarea className="erp-control" rows="3" maxLength="1000" aria-describedby={waitReason.trim() ? undefined : "works-wait-reason-hint"} value={waitReason} onChange={(event) => { setWaitReason(event.target.value); waitForm.clearError(); }} />
+          {!waitReason.trim() && <small id="works-wait-reason-hint" className="works-cost-hint">Escribe el motivo para poder confirmar la espera.</small>}
         </label>
         <WorkFormError error={waitForm.error} noticeRef={waitForm.noticeRef} title="No se pudo poner la tarea en espera" />
       </ResponsiveDialog>

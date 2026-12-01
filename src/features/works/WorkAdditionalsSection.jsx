@@ -7,6 +7,7 @@ import WorkAnnulForm from "./WorkAnnulForm.jsx";
 import WorkInfoTip from "./WorkInfoTip.jsx";
 import useWorkFormSubmit from "./useWorkFormSubmit.js";
 import {getWorkAdditionalCatalogPrice} from "../../domain/workModel.mjs";
+import {describeQuantity} from "../../domain/quantityText.mjs";
 import {formatMoney} from "../../utils/formatters.js";
 import useBusinessFormat from "../../hooks/useBusinessFormat";
 
@@ -88,7 +89,7 @@ export function canAnnulAdditional(additional, {canManage = false} = {}) {
 }
 
 function additionalTaskLabel(tasks, tareaId) {
-  if (!tareaId) return "Trabajo completo";
+  if (!tareaId) return "General";
   return (tasks || []).find((task) => task.id === tareaId)?.titulo || "Tarea no disponible";
 }
 
@@ -218,7 +219,7 @@ export default function WorkAdditionalsSection({
                 <div>
                   <strong>{entry.itemSnapshot?.nombre || "Ítem sin nombre"}</strong>
                   <span>
-                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {entry.cantidad} {entry.itemSnapshot?.unidad || "unidad"} × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}
+                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {describeQuantity(entry.cantidad, entry.itemSnapshot?.unidad, businessLocale)} × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}
                   </span>
                   <small>
                     <StatusBadge variant={getAdditionalStatusVariant(entry.estado)}>{getAdditionalStatusLabel(entry.estado)}</StatusBadge>

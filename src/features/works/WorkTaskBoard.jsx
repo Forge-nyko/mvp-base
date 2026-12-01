@@ -71,7 +71,7 @@ function TaskCard({costs, currency, members, onDeleteTask, onOpenTask, task}) {
             <progress className="works-task-progress works-task-progress--thin" max="100" value={progress.percent} aria-label={`Avance de ${task.titulo}`} />
           </span>
         )}
-        <span className="works-task-card__cost"><span>Costo asignado</span><span>{formatMoney(taskCost.total, currency, businessLocale)}</span></span>
+        {taskCost.total > 0 && <span className="works-task-card__cost"><span>Costo asignado</span><span>{formatMoney(taskCost.total, currency, businessLocale)}</span></span>}
         {doneAt && <span className="works-task-card__done">Hecho el {formatDate(doneAt, businessLocale)}</span>}
         {waiting && (
           <span className="works-task-card__wait">

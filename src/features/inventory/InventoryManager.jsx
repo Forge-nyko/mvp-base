@@ -50,6 +50,7 @@ import {
 } from "../../services/inventoryService";
 import { DEFAULT_INVENTORY_SETTINGS, getBusinessSettings } from "../../services/companyService";
 import useBusinessFormat, { useBusinessMoney } from "../../hooks/useBusinessFormat";
+import { describeQuantity } from "../../domain/quantityText.mjs";
 import { formatDate, formatMoney } from "../../utils/formatters";
 import InventoryCatalogManager from "./InventoryCatalogManager";
 import InventoryImportDialog from "./InventoryImportDialog";
@@ -704,11 +705,12 @@ function IdentityMetadata({ item }) {
 }
 
 function StockPresentation({ item, lowStockSettings }) {
+  const { locale: businessLocale } = useBusinessFormat();
   if (item.tipoItem !== "producto") {
     // Servicios y actividades no manejan stock.
     return <span className="inventory-no-stock">No aplica</span>;
   }
-  return <div className="inventory-stock-cell"><span>{item.stock} {item.unidadStock || item.unidad}</span>{isInventoryLowStock(item, lowStockSettings) && <span className="inventory-stock-low">Stock bajo</span>}</div>;
+  return <div className="inventory-stock-cell"><span>{describeQuantity(item.stock, item.unidadStock || item.unidad, businessLocale)}</span>{isInventoryLowStock(item, lowStockSettings) && <span className="inventory-stock-low">Stock bajo</span>}</div>;
 }
 
 function InventoryList({ areas, cannotWrite, categories, items, lowStockSettings, onArchive, onEdit, onReactivate, onView, onViewReferences }) {
@@ -790,7 +792,7 @@ function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categ
         <Detail label="Precio sugerido" value={formatBusinessAmount(adapted.precioCalculado)} />
         <Detail label="Precio de venta final" value={formatBusinessAmount(adapted.precioEfectivo)} />
       </>}
-      {adapted.tipoItem === "producto" && <><Detail label="Stock actual" value={`${adapted.stock} ${adapted.unidadStock || adapted.unidad}`} /><Detail label="Stock mínimo" value={adapted.stockMinimo} /><Detail label="Nivel de stock" value={isInventoryLowStock(adapted, lowStockSettings) ? "Stock bajo" : "Disponible"} /></>}
+      {adapted.tipoItem === "producto" && <><Detail label="Stock actual" value={describeQuantity(adapted.stock, adapted.unidadStock || adapted.unidad, businessLocale)} /><Detail label="Stock mínimo" value={adapted.stockMinimo} /><Detail label="Nivel de stock" value={isInventoryLowStock(adapted, lowStockSettings) ? "Stock bajo" : "Disponible"} /></>}
     </dl>
     {adapted.descripcion && <div className="inventory-detail-description"><strong>Descripción</strong><p>{adapted.descripcion}</p></div>}
     {showAcquisitions && adapted.tipoItem === "producto" && <AcquisitionHistory acquisitions={acquisitions} state={acquisitionsState} />}
@@ -814,7 +816,7 @@ function AcquisitionHistory({ acquisitions, state }) {
       return <article key={entry.id}>
         <div><strong>{formatDate(entry.fechaAdquisicion)}</strong><span>{active ? "Vigente" : "Revertida"}</span></div>
         <div><strong>{origin}</strong><span>{provider}</span></div>
-        <div><strong>{entry.cantidad} {entry.productoSnapshot?.unidad || "unidad"}</strong><span>{formatMoney(entry.costoPagadoUnitario, entry.moneda, businessLocale)} c/u{acquisitionIncludesTax(entry) ? " con IVA" : ""} · {formatMoney(entry.costoPagadoTotal, entry.moneda, businessLocale)} total</span></div>
+        <div><strong>{describeQuantity(entry.cantidad, entry.productoSnapshot?.unidad, businessLocale)}</strong><span>{formatMoney(entry.costoPagadoUnitario, entry.moneda, businessLocale)} c/u{acquisitionIncludesTax(entry) ? " con IVA" : ""} · {formatMoney(entry.costoPagadoTotal, entry.moneda, businessLocale)} total</span></div>
         {hasAverageTransition && <small>Promedio: {formatMoney(entry.costoPromedioAnterior, entry.moneda, businessLocale)} → {formatMoney(entry.costoPromedioPosterior, entry.moneda, businessLocale)}</small>}
         {hasValueTransition && <small>Valor de inventario: {formatMoney(entry.valorInventarioAnterior, entry.moneda, businessLocale)} → {formatMoney(entry.valorInventarioPosterior, entry.moneda, businessLocale)}</small>}
         <small>{chain || entry.numeroDocumentoProveedor || "Origen documental no informado"} · UID {entry.registradoPorUid || "no informado"}</small>

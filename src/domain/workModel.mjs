@@ -684,7 +684,8 @@ export function describeWorkTaskDeletionBlockers(blockers = []) {
 export function getWorkTaskProgress(work) {
   const total = Math.max(0, Number(work?.tareasTotal || 0));
   const completed = Math.min(total, Math.max(0, Number(work?.tareasCompletadas || 0)));
-  const percent = Math.min(100, Math.max(0, Number(work?.progresoPct ?? (total ? (completed / total) * 100 : 0))));
+  // El avance del trabajo cuenta tareas completadas, igual que el contador; las subtareas solo aportan al avance de cada tarea.
+  const percent = total ? (completed / total) * 100 : 0;
   return {total, completed, percent: Math.round(percent * 100) / 100};
 }
 

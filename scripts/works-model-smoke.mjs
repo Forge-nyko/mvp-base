@@ -373,7 +373,7 @@ await actualizarSubtareaTrabajoHandler(request("worker-c", {businessId: "busines
 await actualizarSubtareaTrabajoHandler(request("worker-c", {businessId: "business-a", trabajoId: created.trabajoId, tareaId: task.tareaId, subtareaId: secondSubtask.subtareaId, completada: true, requestId: "subtask-check-0002"}), dependencies);
 storedTask = db.read(`${workPath}/tareas/${task.tareaId}`);
 assert.deepEqual(getTaskProgress(adaptWorkTask(storedTask)), {total: 3, completed: 2, percent: 66.67});
-assert.equal(getWorkTaskProgress(adaptStoredWork(db.read(workPath))).percent, 66.67);
+assert.equal(getWorkTaskProgress(adaptStoredWork(db.read(workPath))).percent, 0, "las subtareas no suman al avance del trabajo");
 await actualizarSubtareaTrabajoHandler(request("worker-c", {businessId: "business-a", trabajoId: created.trabajoId, tareaId: task.tareaId, subtareaId: secondSubtask.subtareaId, completada: false, requestId: "subtask-uncheck-0001"}), dependencies);
 assert.equal(getTaskProgress(adaptWorkTask(db.read(`${workPath}/tareas/${task.tareaId}`))).percent, 33.33);
 await eliminarSubtareaTrabajoHandler(request("owner-a", {businessId: "business-a", trabajoId: created.trabajoId, tareaId: task.tareaId, subtareaId: temporarySubtask.subtareaId, requestId: "subtask-delete-0001"}), dependencies);
@@ -443,7 +443,7 @@ console.log("OK tareas V2: asignación, documentación, técnico, idempotencia, 
   await agregarSubtareaTrabajoHandler(request("owner-a", {...base, tareaId: progressTask, titulo: "Probar", requestId: requestId("subtask")}), dependencies);
   await actualizarSubtareaTrabajoHandler(request("owner-a", {...base, tareaId: progressTask, subtareaId: wiring.subtareaId, completada: true, requestId: requestId("subtask-check")}), dependencies);
   await setTaskState(progressTask, "en_progreso");
-  assert.equal(db.read(deletePath).progresoAcumulado, 50); assert.equal(db.read(deletePath).tareasTotal, 2);
+  assert.equal(db.read(deletePath).progresoAcumulado, 0); assert.equal(db.read(deletePath).tareasTotal, 2);
   await removeTask("owner-a", progressTask);
   assert.equal(db.read(taskPath(progressTask)), undefined);
   assert.equal(db.read(deletePath).progresoAcumulado, 0); assert.equal(db.read(deletePath).tareasTotal, 1); assert.equal(db.read(deletePath).progresoPct, 0);
@@ -895,7 +895,7 @@ assert.doesNotMatch(page, /Nueva cotización/); assert.doesNotMatch(page, /fecha
 assert.match(styles, /works-form-automatic-note/); assert.match(styles, /@media\(min-width:768px\)[\s\S]*works-form-dialog \.responsive-dialog__body/);
 assert.match(page, /function DetailDisclosure[\s\S]*<details className="works-detail-disclosure"/); assert.doesNotMatch(page, /className="works-costs-focus"|id="operacion"/, "la ficha ya no trae la pestaña Operación: opera el tablero"); assert.match(page, /title="Notas del trabajo"/); assert.match(page, /title="Historial del trabajo"/);
 assert.match(page, /id="datos"[\s\S]*id="comercial"[\s\S]*<CommercialFile[\s\S]*<WorkAdditionalsSection[\s\S]*id="balance"[\s\S]*<WorkBalanceSection[\s\S]*<DailyCostSummary[\s\S]*<SaleMaterialsGroup[\s\S]*id="notas"[\s\S]*title="Notas del trabajo"[\s\S]*title="Historial del trabajo"/);
-assert.match(page, /Aún no hay venta confirmada para calcular resultado y margen\./); assert.match(page, /Aún no se han registrado consumos adicionales\./); assert.match(page, /Aún no se han registrado gastos\./); assert.match(page, /Aún no se han registrado horas./);
+assert.doesNotMatch(page, /Aún no hay venta confirmada para calcular resultado y margen\./); assert.match(page, /Aún no se han registrado salidas\./); assert.match(page, /Aún no se han registrado gastos\./); assert.match(page, /Aún no se han registrado horas./);
 assert.match(page, /Materiales incluidos en la venta/); assert.match(page, /Los consumos adicionales del trabajo se registran en el tablero/); assert.match(page, /Costo estimado de esta salida/);
 assert.match(page, /Sin actividad reciente/); assert.match(page, /Completar igualmente/); assert.match(page, /Motivo de espera/);
 assert.match(page, /TaskCostSelect/); assert.match(page, /Costos por día/); assert.match(taskPanel, /Nueva subtarea/); assert.match(taskPanel, /subtask\.completada/, "las subtareas se marcan y agregan desde el panel de la tarea");

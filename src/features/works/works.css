@@ -481,7 +481,7 @@ button.works-task-board__card:focus-visible { outline: var(--focus-outline); out
 .works-evidence-status--missing { background: var(--color-warning-50); border: 1px solid var(--color-warning-200); border-radius: var(--radius-pill); color: var(--color-warning-800); font-weight: var(--font-weight-semibold); padding: 2px var(--space-3); }
 
 .works-cost-disclosure { margin-left: auto; }
-.works-cost-disclosure > summary { border: 1px solid; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); list-style: none; padding: var(--space-1) var(--space-3); }
+.works-cost-disclosure > summary { border: 1px solid; width: fit-content; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); list-style: none; padding: var(--space-1) var(--space-3); }
 .works-cost-disclosure > summary::-webkit-details-marker { display: none; }
 .works-cost-disclosure > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .works-cost-disclosure--danger > summary { border-color: var(--color-danger-200); color: var(--color-danger-700); }

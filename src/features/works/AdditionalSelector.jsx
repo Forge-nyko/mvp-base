@@ -1,5 +1,6 @@
 import React from "react";
 import LoadingState from "../../components/ui/LoadingState";
+import {describeQuantity} from "../../domain/quantityText.mjs";
 import {formatMoney} from "../../utils/formatters.js";
 import useBusinessFormat from "../../hooks/useBusinessFormat";
 
@@ -19,9 +20,8 @@ const ADDITIONAL_ITEM_TYPE_LABELS = Object.freeze({producto: "Producto", servici
 export function getWorkAdditionalOptionLabel(additional, currencyFallback, businessLocale) {
   const name = additional?.itemSnapshot?.nombre || "Ítem sin nombre";
   const type = ADDITIONAL_ITEM_TYPE_LABELS[additional?.tipoItem] || "Ítem";
-  const unit = additional?.itemSnapshot?.unidad || "unidad";
   const price = formatMoney(additional?.precioUnitario, additional?.moneda || currencyFallback, businessLocale);
-  return `${name} · ${type} · ${Number(additional?.cantidad || 0)} ${unit} × ${price}`;
+  return `${name} · ${type} · ${describeQuantity(Number(additional?.cantidad || 0), additional?.itemSnapshot?.unidad, businessLocale)} × ${price}`;
 }
 
 export default function AdditionalSelector({additionals = [], currency, loading = false, onToggle, selectedIds = []}) {
