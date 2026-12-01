@@ -18,10 +18,11 @@
   outline-offset: var(--focus-offset);
 }
 
-.quote-client-note {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  margin: 0;
+/* Título de tarjeta con su ícono de ayuda (ReportsInfoTip) al lado. */
+.quote-step-title-row {
+  align-items: center;
+  display: flex;
+  gap: var(--space-1);
 }
 
 /* Descripción comercial de cada línea: visible bajo la fila, con el aspecto de los campos de la fila. */
@@ -38,6 +39,12 @@
 }
 
 /* Resumen: el descuento global es una fila más de los importes, con su campo a la derecha. */
+.quote-summary__discount-label {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
 .quote-summary__discount input {
   flex: 0 0 auto;
   width: 8rem;

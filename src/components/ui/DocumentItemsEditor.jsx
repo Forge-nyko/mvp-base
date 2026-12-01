@@ -23,6 +23,7 @@ import QuantityStepper from "./QuantityStepper";
 //   descuento), onMoveLine(index, direction) (flechas "Subir"/"Bajar"), renderLineDescription(item, index) (reemplaza el
 //   texto de la descripción, p. ej. por un campo editable), getLineClassName(item) (clase extra de la línea) y notice
 //   (aviso bajo la cabecera).
+// - titleTip: nodo opcional (p. ej. un ícono de ayuda) que se dibuja junto al título, fuera del <h2>.
 // - El símbolo de la moneda sale de la moneda del negocio, con los mismos criterios de formatBusinessMoney.
 const MODES = Object.freeze({
   venta: Object.freeze({priceKey: "precioUnitario", priceLabel: "Precio unitario"}),
@@ -59,6 +60,7 @@ export default function DocumentItemsEditor({
   renderTitleExtra,
   title,
   titleId,
+  titleTip,
 }) {
   const money = useBusinessMoney();
   const {currency, locale} = useBusinessFormat();
@@ -74,6 +76,7 @@ export default function DocumentItemsEditor({
       <header className="ui-step-head">
         <div className="ui-step-head__text">
           <h2 id={titleId} className="ui-step-title">{title}</h2>
+          {titleTip}
           <p className="ui-step-head__count">{countLabel}</p>
         </div>
         {canChange && (

@@ -194,7 +194,8 @@ try {
   }
   const enabled = wrap(React.createElement(summaryPanel, {currency: "BOB", locale: "es-BO", isEditMode: true, onDiscountChange() {}, onSave() {}, quote: {descuento: 0, afectaIva: false}, saveBlocked: false, saveBlockedReason: "", saving: false, savingEstado: "", totals: {...totals, descuentoItems: 0}, totalsError: "No se pudieron calcular los totales.", taxName: "IVA", taxRate: 13}), BOB);
   assert.ok(enabled.includes("Guardar cambios") && !enabled.includes("El número se asignará") && !enabled.includes("quote-save-blocked-reason"), "edición: Guardar cambios, sin aviso del número ni motivo");
-  assert.ok(enabled.includes("IVA (exenta)") && !enabled.includes("Descuentos por línea") && enabled.includes("No se pudieron calcular los totales."), "exenta, sin descuentos por línea y con el error de totales");
+  assert.ok(enabled.includes("IVA (exenta)") && !enabled.includes("<span>Descuentos por línea</span>") && enabled.includes("No se pudieron calcular los totales."), "exenta, sin descuentos por línea y con el error de totales");
+  assert.ok(enabled.includes('aria-label="Qué es el descuento global"') && enabled.includes("descuento global sobre toda la cotización"), "el descuento global lleva su ícono de ayuda");
 
   // --- 5. Condiciones: tarjeta visible con los mismos campos de siempre ---------------------------------------------------------
   const condProps = {

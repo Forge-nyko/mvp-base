@@ -1,6 +1,7 @@
 import React from "react";
 import Button from "../../components/ui/Button";
 import Notice from "../../components/ui/Notice";
+import ReportsInfoTip from "../reports/ReportsInfoTip";
 import { buildNetTotalsRows } from "../../domain/documentPrintLayout.mjs";
 import { formatMoney } from "../../utils/formatters";
 
@@ -40,7 +41,10 @@ function QuoteSummaryPanel({
       <div className="po-summary__amounts">
         <SummaryRow label={firstNetRow.label} value={money(firstNetRow.amount)} />
         <div className="quote-summary__discount">
-          <label htmlFor="quote-global-discount">Descuento ({currency || "CLP"})</label>
+          <span className="quote-summary__discount-label">
+            <label htmlFor="quote-global-discount">Descuento ({currency || "CLP"})</label>
+            <ReportsInfoTip label="Qué es el descuento global">Es un descuento global sobre toda la cotización, distinto de los "Descuentos por línea", que se aplican a cada ítem.</ReportsInfoTip>
+          </span>
           <input id="quote-global-discount" className="ui-doc-line__input" type="number" min="0" placeholder="0" value={quote.descuento} onChange={onDiscountChange} />
         </div>
         {totals.descuentoItems > 0 && <SummaryRow label="Descuentos por línea" value={`-${money(totals.descuentoItems)}`} />}

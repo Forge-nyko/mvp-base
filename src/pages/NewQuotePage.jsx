@@ -28,6 +28,7 @@ import { adaptDocumentAmountDecimals, resolveDocumentTaxRate } from "../domain/l
 import { roundMoney, sanitizeDecimals } from "../domain/money.mjs";
 import { buildValuationForItem, PRICING_STATUS } from "../domain/pricing";
 import useAiRateLimit from "../hooks/useAiRateLimit";
+import ReportsInfoTip from "../features/reports/ReportsInfoTip";
 import QuoteClientSelector from "../features/quotes/QuoteClientSelector";
 import QuoteCollapsibleSection from "../features/quotes/QuoteCollapsibleSection";
 import QuoteConditionsPanel from "../features/quotes/QuoteConditionsPanel";
@@ -1844,7 +1845,10 @@ function NewQuotePage({ userId }) {
       </header>
 
       <section className="ui-step-card no-print" aria-labelledby="quote-client-title">
-        <h2 id="quote-client-title" className="ui-step-title">¿A quién le cotizas?</h2>
+        <div className="quote-step-title-row">
+          <h2 id="quote-client-title" className="ui-step-title">¿A quién le cotizas?</h2>
+          <ReportsInfoTip label="Qué datos del cliente guarda la cotización">La cotización guarda una copia histórica de los datos del cliente.</ReportsInfoTip>
+        </div>
         <QuoteClientSelector
           businessId={userId}
           onAvailabilityChange={setClientAvailability}
@@ -1860,7 +1864,6 @@ function NewQuotePage({ userId }) {
             <small className="quote-conditions__hint">Resume en pocas palabras qué se cotiza. Aparece como 'Asunto' en el PDF.</small>
           </label>
         </div>
-        <p className="quote-client-note">La cotización guarda una copia histórica de los datos del cliente.</p>
       </section>
 
       {error && <p className="no-print" style={styles.errorText}>{error}</p>}

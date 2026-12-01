@@ -1,6 +1,7 @@
 import React, {useMemo} from "react";
 import DocumentItemsEditor from "../../components/ui/DocumentItemsEditor";
 import Notice from "../../components/ui/Notice";
+import ReportsInfoTip from "../reports/ReportsInfoTip";
 
 // Ítems de la cotización: el bloque compartido en modo "venta" (precio unitario), el mismo de Ventas, Compras y Órdenes
 // de compra, con "Escanear producto" y "Agregar desde inventario". Aquí solo se conecta lo propio de la cotización:
@@ -49,11 +50,10 @@ function QuoteItemsEditor({
     });
   };
 
-  const notice = (feedback || validationError || items.length > 0) && (
+  const notice = (feedback || validationError) && (
     <>
       {feedback && <Notice variant="info">{feedback}</Notice>}
       {validationError && <Notice variant="error">{validationError}</Notice>}
-      {items.length > 0 && <p className="ui-step-head__count">La descripción y el descuento de cada línea solo cambian esta cotización; el inventario no se modifica.</p>}
     </>
   );
 
@@ -83,6 +83,7 @@ function QuoteItemsEditor({
       )}
       title="¿Qué cotizas?"
       titleId="quote-items-title"
+      titleTip={<ReportsInfoTip label="Qué cambia al editar una línea">La descripción y el descuento de cada línea solo cambian esta cotización; el inventario no se modifica.</ReportsInfoTip>}
     />
   );
 }
