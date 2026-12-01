@@ -18,6 +18,8 @@ function EnvironmentNotice({ inline = false }) {
   }
 
   const modeClass = `environment-notice--${firebaseEnvironment.mode}`;
+  // Texto corto en ambas versiones; el aviso completo queda en el título y en la etiqueta accesible.
+  const shortNotice = firebaseEnvironment.mode === "emulator" ? "QA local" : firebaseEnvironment.notice;
 
   if (inline) {
     return (
@@ -25,7 +27,7 @@ function EnvironmentNotice({ inline = false }) {
         className={`environment-notice environment-notice--inline ${modeClass}`}
         title={`Entorno Firebase: ${firebaseEnvironment.notice}`}
       >
-        {firebaseEnvironment.mode === "emulator" ? "QA local" : firebaseEnvironment.notice}
+        {shortNotice}
       </span>
     );
   }
@@ -36,7 +38,7 @@ function EnvironmentNotice({ inline = false }) {
       role="status"
       aria-label={`Entorno Firebase: ${firebaseEnvironment.notice}`}
     >
-      {firebaseEnvironment.notice}
+      {shortNotice}
     </div>
   );
 }

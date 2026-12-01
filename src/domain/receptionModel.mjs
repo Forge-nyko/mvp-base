@@ -119,7 +119,9 @@ export function adaptStoredReception(raw = {}) {
     ordenCompraNumero: text(raw.ordenCompraNumero, 120),
     proveedorId: text(raw.proveedorId, 160),
     proveedorSnapshot: raw.proveedorSnapshot || {},
-    respuestaProveedorEstado: text(raw.respuestaProveedorEstado, 20) || "pendiente",
+    // 40 caracteres: "confirmada_con_observaciones" mide 28 y con el límite anterior (20) quedaba cortado.
+    respuestaProveedorEstado: text(raw.respuestaProveedorEstado, 40) || "pendiente",
+    respuestaProveedorComentario: text(raw.respuestaProveedorComentario, 2000),
     observaciones: text(raw.observaciones, 4000),
     documentoOrigen: adaptReceptionDocumentSource(raw.documentoOrigen),
     compraId: text(raw.compraId, 160),

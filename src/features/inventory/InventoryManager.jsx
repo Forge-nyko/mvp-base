@@ -586,7 +586,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
           ) : canStartPurchase ? (
             <button type="button" className="inventory-button inventory-button--secondary" onClick={() => navigate("/compras/nueva", {state: {openPurchaseImport: true}})}>Importar factura</button>
           ) : null}
-          {!cannotWrite && <button type="button" className="inventory-button inventory-button--primary" onClick={openNewItem}><AppIcon icon={PackagePlus} size={18} />Nuevo ítem</button>}
+          {!cannotWrite && <button type="button" className="inventory-button inventory-button--secondary" onClick={openNewItem}><AppIcon icon={PackagePlus} size={18} />Nuevo ítem</button>}
         </div>
       </div>
 

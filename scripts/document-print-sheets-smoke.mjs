@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {createServer} from "vite";
@@ -183,6 +184,83 @@ for (const sheet of Object.keys(sheets)) {
   }
 }
 
+// --- Fila del ítem de la hoja de Venta: la línea sin `totalLinea` (borrador de Nueva venta) usa los decimales del documento ---
+{
+  const rowTotal = (moneda, locale, montoDecimales, item) => {
+    const sale = {moneda, locale, paisCodigo: moneda === "BOB" ? "BO" : "CL", empresaSnapshot: company(), numero: "V-000001", estado: "borrador",
+      afectaIva: true, tasaIva: 0.13, impuestoNombre: "IVA", clienteSnapshot: {nombreRazonSocial: "Cliente Prueba"},
+      items: [{lineaId: "l1", nombre: "Servicio", ...item}], subtotal: 0, descuentoTotal: 0, neto: 0, iva: 0, total: 0,
+      ...(montoDecimales === undefined ? {} : {montoDecimales})};
+    const body = renderToStaticMarkup(React.createElement(SalePrintView, {sale, company: sale.empresaSnapshot})).match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+    return [...body.matchAll(/<td class="numeric"><strong>([\s\S]*?)<\/strong><\/td>/g)].pop()[1];
+  };
+  const bob = (value) => formatMoney(value, "BOB", "es-BO");
+  const clp = (value) => formatMoney(value, "CLP", "es-CL");
+  const line = {cantidad: 1, precioUnitario: 3.5, descuentoPct: 0};
+  assert.equal(rowTotal("BOB", "es-BO", 2, line), bob(3.5), "Bolivia con 2 decimales: 1 x 3,50 da 3,50 en la fila");
+  assert.equal(rowTotal("BOB", "es-BO", 2, {...line, descuentoPct: 10}), bob(3.15), "Bolivia con 2 decimales: descuento de línea con centavos");
+  assert.equal(rowTotal("BOB", "es-BO", undefined, line), bob(4), "documento sin montoDecimales (0 decimales): sigue entero");
+  assert.equal(rowTotal("CLP", "es-CL", undefined, {cantidad: 3, precioUnitario: 1000, descuentoPct: 10}), clp(2700), "Chile con enteros: sin cambios");
+  assert.equal(rowTotal("CLP", "es-CL", undefined, {cantidad: 1, precioUnitario: 3500, descuentoPct: 0}), clp(3500), "Chile con enteros: sin cambios");
+  assert.equal(rowTotal("BOB", "es-BO", 2, {...line, totalLinea: 3.5, precioUnitario: 99}), bob(3.5), "una línea guardada conserva su totalLinea");
+}
+
+// --- Fila del ítem de la hoja de Compra: igual que Venta, la línea sin `totalLinea` usa los decimales del documento ---
+{
+  const rowTotal = (moneda, locale, montoDecimales, item) => {
+    const purchase = {moneda, locale, paisCodigo: moneda === "BOB" ? "BO" : "CL", empresaSnapshot: company(), numero: "C-000001", estado: "borrador",
+      tipoDocumento: "sin_documento", tasaIva: 0.13, impuestoNombre: "IVA", proveedorSnapshot: {razonSocial: "Proveedor Prueba"},
+      items: [{lineaId: "l1", nombre: "Insumo", ...item}], subtotal: 0, descuentoTotal: 0, neto: 0, iva: 0, total: 0,
+      ...(montoDecimales === undefined ? {} : {montoDecimales})};
+    const body = renderToStaticMarkup(React.createElement(PurchasePrintView, {purchase, company: purchase.empresaSnapshot})).match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
+    return [...body.matchAll(/<td class="numeric"><strong>([\s\S]*?)<\/strong><\/td>/g)].pop()[1];
+  };
+  const bob = (value) => formatMoney(value, "BOB", "es-BO");
+  const clp = (value) => formatMoney(value, "CLP", "es-CL");
+  const line = {cantidad: 1, costoUnitario: 3.5, descuentoPct: 0};
+  assert.equal(rowTotal("BOB", "es-BO", 2, line), bob(3.5), "Compra Bolivia con 2 decimales: 1 x 3,50 da 3,50 en la fila");
+  assert.equal(rowTotal("BOB", "es-BO", 2, {...line, descuentoPct: 10}), bob(3.15), "Compra Bolivia con 2 decimales: descuento de línea con centavos");
+  assert.equal(rowTotal("BOB", "es-BO", undefined, line), bob(4), "Compra sin montoDecimales (0 decimales): sigue entera");
+  assert.equal(rowTotal("CLP", "es-CL", undefined, {cantidad: 3, costoUnitario: 1000, descuentoPct: 10}), clp(2700), "Compra Chile con enteros: sin cambios");
+  assert.equal(rowTotal("CLP", "es-CL", undefined, {cantidad: 1, costoUnitario: 3500, descuentoPct: 0}), clp(3500), "Compra Chile con enteros: sin cambios");
+  assert.equal(rowTotal("BOB", "es-BO", 2, {...line, totalLinea: 3.5, costoUnitario: 99}), bob(3.5), "una línea guardada conserva su totalLinea");
+
+  // Estructura igual a la de Venta: caja Proveedor / Datos de compra, tabla con Código y Unidad, condiciones separadas.
+  const purchase = (extra = {}) => ({moneda: "BOB", locale: "es-BO", paisCodigo: "BO", empresaSnapshot: company(), numero: "C-000001", estado: "borrador",
+    tipoDocumento: "factura", numeroDocumentoProveedor: "F-9", fechaCompra: "2026-11-30", fechaDocumento: "2026-11-29", ordenCompraNumero: "OC-7", tasaIva: 0.13, impuestoNombre: "IVA",
+    proveedorSnapshot: {razonSocial: "Proveedor Prueba"}, items: [{lineaId: "l1", codigo: "INS-1", nombre: "Insumo", tipoItem: "producto", unidad: "un", cantidad: 2, costoUnitario: 10, descuentoPct: 0, totalLinea: 20}],
+    subtotal: 20, descuentoTotal: 0, neto: 20, iva: 2.6, total: 22.6, ...extra});
+  const html = renderToStaticMarkup(React.createElement(PurchasePrintView, {purchase: purchase(), company: company()}));
+  assert.ok(html.includes("<h3>Proveedor</h3>") && html.includes("<h3>Datos de compra</h3>"), "Compra: caja Proveedor / Datos de compra");
+  assert.ok(html.includes("<th>Código</th><th>Producto, servicio o actividad</th><th>Unidad</th>"), "Compra: tabla con Código y Unidad");
+  assert.ok(html.includes("INS-1") && html.includes("Orden de compra: </strong>OC-7"), "Compra: código y origen visibles");
+  assert.ok(!html.includes("Condiciones comerciales") && !html.includes("Observaciones"), "Compra: sin condiciones no hay secciones vacías");
+  const withConditions = renderToStaticMarkup(React.createElement(PurchasePrintView, {purchase: purchase({condicionesPago: "30 días", observaciones: "Entregar en bodega"}), company: company()}));
+  assert.ok(withConditions.includes("<h3>Condiciones comerciales</h3><p>30 días</p>") && withConditions.includes("<h3>Observaciones</h3><p>Entregar en bodega</p>"), "Compra: condiciones y observaciones aparecen al llenarlas, en secciones separadas");
+}
+
+// --- Logo de Venta y Compra: sin caja de ancho fijo, tope de 160x64 (100x48 en móvil), sin recortar ni deformar ---
+{
+  const saleCss = renderToStaticMarkup(React.createElement(SalePrintView, {sale: {moneda: "BOB", locale: "es-BO", numero: "V-1", items: []}, company: company()})).match(/<style>([\s\S]*?)<\/style>/)[1];
+  const saleBox = saleCss.match(/\.sale-document-preview__logo\{([^}]*)\}/)?.[1] ?? "";
+  const saleImg = saleCss.match(/\.sale-document-preview__logo img\{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(saleBox && !/(^|;)\s*(min-)?width:/.test(saleBox) && !/min-height/.test(saleBox) && /flex:0 0 auto/.test(saleBox), "Venta: la caja del logo no tiene ancho fijo");
+  assert.ok(/max-width:160px/.test(saleImg) && /max-height:64px/.test(saleImg) && /object-fit:contain/.test(saleImg) && /width:auto/.test(saleImg) && /height:auto/.test(saleImg), "Venta: logo con tope de 160x64, contain y proporción libre");
+  assert.ok(/@media screen and \(max-width:720px\)\{[^@]*\.sale-document-preview__logo img\{max-height:48px;max-width:100px\}/.test(saleCss), "Venta: tope de 100x48 en móvil en pantalla");
+
+  const purchasesCss = fs.readFileSync(new URL("../src/features/purchases/purchases.css", import.meta.url), "utf8");
+  const purchaseBox = purchasesCss.match(/\.purchase-document-preview \.po-document-preview__logo \{([^}]*)\}/)?.[1] ?? "";
+  const purchaseImg = purchasesCss.match(/\.purchase-document-preview \.po-document-preview__logo img \{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(purchaseBox && /flex: 0 0 auto;/.test(purchaseBox) && !/(^|;)\s*(min-)?width:/.test(purchaseBox) && /min-height: 0;/.test(purchaseBox), "Compra: la caja del logo no tiene ancho fijo");
+  assert.ok(/max-width: 160px;/.test(purchaseImg) && /max-height: 64px;/.test(purchaseImg) && /object-fit: contain;/.test(purchaseImg) && /width: auto;/.test(purchaseImg) && /height: auto;/.test(purchaseImg), "Compra: logo con tope de 160x64, contain y proporción libre");
+  assert.match(purchasesCss, /@media screen and \(max-width: 720px\) \{\s*\.purchase-document-preview \.po-document-preview__logo img \{ max-height: 48px; max-width: 100px; \}/, "Compra: tope de 100x48 en móvil en pantalla");
+
+  // La Orden de compra conserva su caja de 92 px: la regla compartida no se tocó.
+  const poCss = fs.readFileSync(new URL("../src/features/purchaseOrders/purchase-orders.css", import.meta.url), "utf8");
+  assert.match(poCss, /\.po-document-preview__logo \{[^}]*flex: 0 0 92px;[^}]*\}/, "Orden de compra: caja del logo sin cambios");
+  assert.match(poCss, /\.po-document-preview__logo img \{[^}]*max-height: 60px;[^}]*max-width: 92px;/, "Orden de compra: tope del logo sin cambios");
+}
+
 // --- PDF de la orden de compra: mismas reglas de razón social y totales ---
 const pdfTexts = (build) => [...build().doc.output().matchAll(/\(((?:[^()\\]|\\.)*)\)\s*Tj/g)]
   .map(([, text]) => text.replace(/\\(\d{3})/g, (_, octal) => String.fromCharCode(parseInt(octal, 8))).replace(/\\([()\\])/g, "$1"));
@@ -198,9 +276,12 @@ for (const currency of CURRENCIES) {
   assert.ok(!orderPdf(false, company({razonSocial: BRAND.toUpperCase()})).includes(BRAND.toUpperCase()), `PDF orden de compra ${currency.moneda}: razón social igual no se repite`);
 }
 
-// --- El PDF de la cotización es el adjunto del correo: no cambia con esta tarea ---
+// --- PDF de la cotización (adjunto del correo): mismas reglas de totales que la hoja imprimible ---
 const quotePdf = pdfTexts(() => buildQuotePdfDocument({quote: fixtures.cotizacion(CURRENCIES[0], false, company())}));
-assert.ok(quotePdf.includes("Subtotal") && quotePdf.includes("Neto"), "el PDF adjunto de la cotización conserva Subtotal y Neto");
-assert.ok(!quotePdf.includes(DOCUMENT_NET_SUBTOTAL_LABEL), "el PDF adjunto de la cotización no usa Subtotal (neto)");
+assert.ok(quotePdf.includes(DOCUMENT_NET_SUBTOTAL_LABEL), "PDF cotización: Subtotal (neto) sin descuentos");
+assert.ok(!quotePdf.includes("Neto") && !quotePdf.includes("Subtotal"), "PDF cotización: sin fila Neto ni Subtotal aparte sin descuentos");
+const quotePdfWithDiscount = pdfTexts(() => buildQuotePdfDocument({quote: fixtures.cotizacion(CURRENCIES[0], true, company())}));
+assert.ok(["Subtotal", "Descuento", "Neto"].every((label) => quotePdfWithDiscount.includes(label)), "PDF cotización: Subtotal, Descuento y Neto con descuento");
+assert.ok(!quotePdfWithDiscount.includes(DOCUMENT_NET_SUBTOTAL_LABEL), "PDF cotización: con descuento no hay Subtotal (neto)");
 
 console.log("document-print-sheets-smoke OK");

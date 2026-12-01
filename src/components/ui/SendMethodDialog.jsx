@@ -99,7 +99,7 @@ export default function SendMethodDialog({
     >
       <div className="ui-send-method" role="group" aria-label="Elige cómo enviarla">
         <button type="button" className="ui-send-method__card" disabled={busy} onClick={() => onEmail?.()}>
-          <span className="ui-send-method__icon"><AppIcon icon={Mail} size={28} /></span>
+          <span className="ui-send-method__icon"><AppIcon icon={Mail} size={44} /></span>
           <span className="ui-send-method__title">Correo</span>
           <span className="ui-send-method__help">{emailHelp}</span>
         </button>
@@ -110,7 +110,7 @@ export default function SendMethodDialog({
           disabled={busy || !whatsAppEnabled}
           onClick={chooseWhatsApp}
         >
-          <span className="ui-send-method__icon"><AppIcon icon={MessageCircle} size={28} /></span>
+          <span className="ui-send-method__icon"><AppIcon icon={MessageCircle} size={44} /></span>
           <span className="ui-send-method__title">WhatsApp</span>
           <span className="ui-send-method__help" id={whatsAppEnabled ? undefined : hintId}>{whatsAppEnabled ? whatsAppHelp : whatsAppHint}</span>
         </button>

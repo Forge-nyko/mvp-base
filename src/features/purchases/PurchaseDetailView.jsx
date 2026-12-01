@@ -2,6 +2,7 @@ import {useState} from "react";
 import {Printer} from "lucide-react";
 import {useNavigate} from "react-router-dom";
 import Button from "../../components/ui/Button";
+import {buildNetTotalsRows} from "../../domain/documentPrintLayout.mjs";
 import Notice from "../../components/ui/Notice";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {getCountryFormCopy} from "../../domain/countryFormCopy.mjs";
@@ -131,9 +132,9 @@ export default function PurchaseDetailView({company, message, printable, purchas
           </table>}
         </div>
         <dl className="purchase-detail__totals">
-          {discounts > 0 && <div><dt>Subtotal</dt><dd>{money(purchase.subtotal)}</dd></div>}
-          {discounts > 0 && <div><dt>Descuentos</dt><dd>-{money(discounts)}</dd></div>}
-          <div><dt>Neto</dt><dd>{money(purchase.neto)}</dd></div>
+          {buildNetTotalsRows({subtotal: purchase.subtotal, descuentoTotal: discounts, neto: purchase.neto}).map((row) => (
+            <div key={row.key}><dt>{row.label}</dt><dd>{row.negative ? `-${money(row.amount)}` : money(row.amount)}</dd></div>
+          ))}
           {exempt > 0 && <div><dt>Exento</dt><dd>{money(exempt)}</dd></div>}
           <div><dt>{taxName} {taxRate}%</dt><dd>{money(purchase.iva)}</dd></div>
           <div className="purchase-detail__grand-total"><dt>Total</dt><dd>{money(purchase.total)}</dd></div>

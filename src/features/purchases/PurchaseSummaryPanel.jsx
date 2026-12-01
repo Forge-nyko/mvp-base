@@ -1,5 +1,6 @@
 import React from "react";
 import Button from "../../components/ui/Button";
+import {buildNetTotalsRows} from "../../domain/documentPrintLayout.mjs";
 import {formatMoney} from "../../utils/formatters";
 
 // Resumen de la compra (borrador). Mismo aspecto que el resumen del editor de Venta: título "Resumen", total destacado,
@@ -11,9 +12,9 @@ export default function PurchaseSummaryPanel({currency, disabled, isNew, locale,
     <aside className="po-panel po-summary purchase-summary">
       <header className="po-summary__header"><h2>Resumen</h2></header>
       <div className="po-summary__amounts">
-        <div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div>
-        <div><span>Descuentos</span><strong>{discounts > 0 ? `-${money(discounts)}` : money(0)}</strong></div>
-        <div><span>Neto</span><strong>{money(totals.neto)}</strong></div>
+        {buildNetTotalsRows({subtotal: totals.subtotal, descuentoTotal: discounts, neto: totals.neto}).map((row) => (
+          <div key={row.key}><span>{row.label}</span><strong>{row.negative ? `-${money(row.amount)}` : money(row.amount)}</strong></div>
+        ))}
         <div><span>{taxName} {taxRate}%</span><strong>{money(totals.iva)}</strong></div>
         <div className="po-summary__total"><span>Total</span><strong>{money(totals.total)}</strong></div>
       </div>

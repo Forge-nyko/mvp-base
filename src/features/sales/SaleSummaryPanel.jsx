@@ -2,6 +2,7 @@ import React from "react";
 import {Ellipsis} from "lucide-react";
 import AppIcon from "../../components/ui/AppIcon";
 import Button from "../../components/ui/Button";
+import {buildNetTotalsRows} from "../../domain/documentPrintLayout.mjs";
 import {formatMoney} from "../../utils/formatters";
 
 export default function SaleSummaryPanel({
@@ -31,9 +32,9 @@ export default function SaleSummaryPanel({
         )}
       </header>
       <div className="po-summary__amounts">
-        <div><span>Subtotal</span><strong>{money(totals.subtotal)}</strong></div>
-        <div><span>Descuentos</span><strong>{discountTotal > 0 ? `-${money(discountTotal)}` : money(0)}</strong></div>
-        <div><span>Neto</span><strong>{money(totals.neto)}</strong></div>
+        {buildNetTotalsRows({subtotal: totals.subtotal, descuentoTotal: discountTotal, neto: totals.neto}).map((row) => (
+          <div key={row.key}><span>{row.label}</span><strong>{row.negative ? `-${money(row.amount)}` : money(row.amount)}</strong></div>
+        ))}
         <div><span>{totals.afectaIva ? `${taxName} ${taxRate}%` : `${taxName} · Exenta`}</span><strong>{money(totals.iva)}</strong></div>
         <div className="po-summary__total"><span>Total</span><strong>{money(totals.total)}</strong></div>
       </div>

@@ -177,7 +177,8 @@ try {
   for (const label of ["Guardar", "Confirmar recepción", "Cancelar", "Importar factura o documento", "Escanear producto"]) {
     assert.ok(bo.includes(label), `acción ${label}`);
   }
-  assert.ok(bo.includes('class="ui-button ui-button--danger"'), "Cancelar con el botón compartido de peligro");
+  assert.match(bo, /<button[^>]*class="ui-button ui-button--secondary"[^>]*>(?:<span[^>]*>)?Cancelar</, "Cancelar con el botón compartido secundario, como el resto de Cancelar");
+  assert.ok(!bo.includes("ui-button--danger"), "la pantalla no muestra ningún botón de peligro (la confirmación vive en el diálogo)");
   assert.ok(!bo.includes("po-button"), "sin la familia de botón anterior");
   // Chile: mismo formato de fecha que el resto del sistema en es-CL
   const cl = editReception("CL");

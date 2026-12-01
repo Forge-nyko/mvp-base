@@ -117,7 +117,8 @@ assert.match(saleSummary, /className="sale-summary__confirm"\s+disabled=\{proces
 assert.doesNotMatch(saleSummary, /po-button--primary/, "un solo botón principal, sin otra familia de botón");
 assert.equal((saleSummary.match(/<Button\b/g) || []).length, 2, "dos acciones: Confirmar venta y el enlace Guardar para después");
 assert.match(saleSummary, /simple = false/, "el detalle histórico conserva el resumen anterior");
-assert.match(saleSummary, /discountTotal > 0 \? `-\$\{money\(discountTotal\)\}` : money\(0\)/);
+assert.match(saleSummary, /buildNetTotalsRows\(\{subtotal: totals\.subtotal, descuentoTotal: discountTotal, neto: totals\.neto\}\)/, "Subtotal (neto) sin descuentos y Subtotal/Descuentos/Neto con descuentos, como las hojas imprimibles");
+assert.match(saleSummary, /row\.negative \? `-\$\{money\(row\.amount\)\}` : money\(row\.amount\)/);
 assert.match(saleSummary, /Ellipsis/);
 assert.match(saleSummary, /No puedes confirmar esta venta porque uno o más productos no tienen stock suficiente/);
 assert.match(salePage, /sale-context-card/);

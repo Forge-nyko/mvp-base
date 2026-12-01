@@ -172,6 +172,7 @@ export default function NewReceptionPage({businessId, role}) {
       <dl>
         <div><dt>Proveedor</dt><dd>{reception.proveedorSnapshot?.razonSocial || "Proveedor histórico"}</dd></div>
         <div><dt>Confirmación del proveedor</dt><dd>{getSupplierResponseLabel(reception.respuestaProveedorEstado)}</dd></div>
+        {reception.respuestaProveedorComentario && <div><dt>Observación del proveedor</dt><dd>{reception.respuestaProveedorComentario}</dd></div>}
       </dl>
     </section>
     <SupplyTrace currentType="reception" order={{id: reception.ordenCompraId, numero: reception.ordenCompraNumero}} receptions={[reception]} />
@@ -190,7 +191,7 @@ export default function NewReceptionPage({businessId, role}) {
           <h2 id="reception-items-title" className="ui-step-title">Ítems de la recepción</h2>
           <p className="ui-step-head__count">{draft.items.length === 1 ? "1 ítem" : `${draft.items.length} ítems`}</p>
         </div>
-        {!readOnly && <div className="ui-step-head__actions"><ScanProductButton disabled={processing} onSubmit={scanReceivedProduct} /><Button type="button" variant="secondary" icon={FileUp} disabled={processing} onClick={() => setImportOpen(true)}>Importar factura o documento</Button></div>}
+        {!readOnly && <div className="ui-step-head__actions reception-items-actions"><ScanProductButton disabled={processing} onSubmit={scanReceivedProduct} /><Button type="button" variant="secondary" icon={FileUp} disabled={processing} onClick={() => setImportOpen(true)}>Importar factura o documento</Button></div>}
       </header>
       <p className="reception-items__hint">Registra productos recibidos y confirma servicios o actividades prestadas.</p>
       {source && <div className="reception-document-source"><div><span>Documento conciliado</span><strong>{source.nombreArchivo}</strong></div><div><span>Documento</span><strong>{source.tipoDocumento === "factura" ? "Factura" : source.tipoDocumento === "boleta" ? "Boleta" : "Documento"}{source.numeroDocumento ? ` N° ${source.numeroDocumento}` : ""}</strong></div>{hasDocumentValue(source.neto) && <div><span>Neto</span><strong>{formatMoney(source.neto, source.moneda || reception.moneda, reception.locale)}</strong></div>}{hasDocumentValue(source.impuestoMonto) && <div><span>{hasDocumentValue(source.impuestoPorcentaje) ? `IVA (${source.impuestoPorcentaje}%)` : "IVA"}</span><strong>{formatMoney(source.impuestoMonto, source.moneda || reception.moneda, reception.locale)}</strong></div>}{hasDocumentValue(source.total) && <div><span>Total</span><strong>{formatMoney(source.total, source.moneda || reception.moneda, reception.locale)}</strong></div>}<div><span>Conciliación</span><strong>{source.lineasAplicadas || 0} de {source.lineasDetectadas || 0} líneas aplicadas</strong></div></div>}
@@ -231,10 +232,10 @@ export default function NewReceptionPage({businessId, role}) {
         </article>;
       })}</div>
     </section>
-    {canManage && <div className="ui-doc-head__actions">
+    {canManage && <div className="ui-doc-head__actions reception-actions">
       <Button type="button" variant="secondary" disabled={processing} onClick={save}>Guardar</Button>
       <Button type="button" disabled={processing} onClick={() => setDialog("confirm")}>Confirmar recepción</Button>
-      <Button type="button" variant="danger" disabled={processing} onClick={() => setDialog("cancel")}>Cancelar</Button>
+      <Button type="button" variant="secondary" disabled={processing} onClick={() => setDialog("cancel")}>Cancelar</Button>
     </div>}
 
     <ResponsiveDialog open={dialog === "confirm"} onClose={() => !processing && setDialog("")} eyebrow="Lista para confirmar" title="Confirma el impacto de esta recepción" description="Al confirmar, ValoraCloud registrará esta recepción, actualizará el stock de los productos recibidos y generará automáticamente la compra correspondiente. Los servicios y actividades no modificarán existencias." size="small" footer={<><Button type="button" variant="secondary" disabled={processing} onClick={() => setDialog("")}>Volver</Button><Button type="button" loading={processing} onClick={confirm}>{processing ? "Confirmando recepción…" : "Confirmar recepción y registrar compra"}</Button></>}>

@@ -209,8 +209,13 @@ function confirmedTotals(snapshot, excludedId = "") {
 
 function responseState(order) {
   const state = text(order?.respuestaProveedor?.estado, 40).toLowerCase();
-  if (state === "confirmada_con_observaciones") return "confirmada";
-  return ["confirmada", "rechazada"].includes(state) ? state : "pendiente";
+  // El estado real se conserva, incluido "confirmada_con_observaciones": la recepción lo muestra junto al comentario del proveedor.
+  return ["confirmada", "confirmada_con_observaciones", "rechazada"].includes(state) ? state : "pendiente";
+}
+
+// Observación que informó el proveedor al responder la orden; la recepción la copia para tenerla a la vista al recibir.
+function responseComment(order) {
+  return text(order?.respuestaProveedor?.comentario, 2000);
 }
 
 function assertReceivableOrder(order, businessId, HttpsError) {
@@ -407,6 +412,7 @@ async function crearRecepcionDesdeOrdenHandler(request, dependencies, now = new 
       proveedorId: order.proveedorId,
       proveedorSnapshot: order.proveedorSnapshot || {},
       respuestaProveedorEstado: responseState(order),
+      respuestaProveedorComentario: responseComment(order),
       items,
       stockAplicado: false,
       stockAplicadoEn: null,
@@ -474,6 +480,7 @@ async function actualizarRecepcionBorradorHandler(request, dependencies) {
       ...normalized,
       documentoOrigen,
       respuestaProveedorEstado: responseState(order),
+      respuestaProveedorComentario: responseComment(order),
       actualizadoPorUid: uid,
       actualizadoEn: timestamp,
     };
@@ -849,5 +856,6 @@ module.exports = {
   crearRecepcionDesdeOrdenHandler,
   confirmedTotals,
   formatReceptionNumber,
+  responseComment,
   responseState,
 };

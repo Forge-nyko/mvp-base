@@ -233,6 +233,7 @@ export default function NewSalePage({businessId, role}) {
   const printable = useMemo(() => ({
     ...(sale || {}),
     ...draft,
+    montoDecimales: documentDecimals,
     numero: sale?.numero || "Venta por asignar",
     paisCodigo: sale?.paisCodigo || company?.paisCodigo || "CL",
     moneda: sale?.moneda || company?.monedaCodigo || "CLP",
@@ -243,7 +244,7 @@ export default function NewSalePage({businessId, role}) {
       ? sale.clienteSnapshot
       : clients.find((client) => client.clienteId === draft.clienteId) || {},
     ...totals,
-  }), [clients, company, draft, sale, totals]);
+  }), [clients, company, documentDecimals, draft, sale, totals]);
 
   // SPEC 020 ETAPA 5: sólo se cargan los adicionales pendientes cuando la
   // venta está vinculada a un Proyecto y sigue editable — lectura acotada

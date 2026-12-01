@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Archive, Clock, Columns3, Info, LayoutList, PackageOpen, Pencil, Plus, Receipt, RefreshCw, Search} from "lucide-react";
 import {useLocation, useNavigate, useSearchParams} from "react-router-dom";
 import AppIcon from "../components/ui/AppIcon";
-import BarcodeInput from "../components/barcode/BarcodeInput";
+import ScanProductButton from "../components/barcode/ScanProductButton";
 import Button from "../components/ui/Button";
 import Notice from "../components/ui/Notice";
 import EmptyStateIllustration from "../components/ui/EmptyStateIllustration";
@@ -632,7 +632,7 @@ function MaterialsSection({businessId, canManage, countryCode, currency, current
       <div className="works-material-product works-cost-field--wide"><CostField label="Producto"><select className="erp-control" required value={draft.itemId} onChange={(event) => setDraft((current) => ({...current, itemId: event.target.value}))}>
         <option value="">Selecciona producto</option>
         {products.map((product) => <option key={product.id} value={product.id}>{product.nombre} · stock {Number(product.stock || 0)} {product.unidad || product.unidadStock || "unidad"}</option>)}
-      </select>{selectedProduct && <small className="works-cost-hint">Disponible: {Number(selectedProduct.stock || 0)} {selectedProduct.unidad || selectedProduct.unidadStock || "unidad"}</small>}</CostField><BarcodeInput actionOnly actionLabel="Escanear producto" disabled={Boolean(processing)} onSubmit={scanMaterial} /></div>
+      </select>{selectedProduct && <small className="works-cost-hint">Disponible: {Number(selectedProduct.stock || 0)} {selectedProduct.unidad || selectedProduct.unidadStock || "unidad"}</small>}</CostField><ScanProductButton continuous={false} disabled={Boolean(processing)} onSubmit={scanMaterial} /></div>
       {!scoped && <TaskCostSelect tasks={tasks} value={draft.tareaId} onChange={(tareaId) => setDraft((current) => ({...current, tareaId}))} />}
       <CostField label="Cantidad"><input className="erp-control" type="number" min="0.01" max="999999999.99" step="0.01" required value={draft.cantidad} onChange={(event) => setDraft((current) => ({...current, cantidad: event.target.value}))} placeholder="0" /></CostField>
       <CostField label="Fecha"><input className="erp-control" type="date" required value={draft.fecha} onChange={(event) => setDraft((current) => ({...current, fecha: event.target.value}))} /></CostField>

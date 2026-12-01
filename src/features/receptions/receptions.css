@@ -124,6 +124,8 @@
   .reception-import__row-fields { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
   .reception-import__row-fields label:first-child { grid-column: 1 / -1; }
 }
+/* Editar recepción en móvil: las acciones de ítems (Escanear, Importar) y las del pie (Confirmar, Guardar, Cancelar) se
+   apilan a ancho completo, con áreas táctiles cómodas; Confirmar recepción, el principal, queda primero y a mano con el pulgar. */
 @media (max-width: 620px) {
   .reception-success { align-items: stretch; flex-direction: column; gap: 12px; }
   .reception-grid, .reception-document-source, .reception-confirm-impact, .reception-import__provider-compare, .reception-import__reconciliation, .reception-import__document-fields { grid-template-columns: 1fr; }
@@ -137,6 +139,10 @@
   .reception-import__row-fields { grid-template-columns: 1fr; }
   .reception-import__row-fields label:first-child { grid-column: auto; }
   .reception-import__provider-actions, .reception-import__provider-actions .ui-button { width: 100%; }
+  .reception-items-actions { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+  .reception-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .reception-actions > :nth-child(2) { order: -1; }
+  .reception-actions .ui-button, .reception-items-actions .ui-button { min-height: 2.75rem; }
 }
 
 /* Modo oscuro (etapa 5, paso 5 de 10: cadena de compras, pasada 2 de 3

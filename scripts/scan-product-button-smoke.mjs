@@ -38,6 +38,7 @@ const screens = {
   "Venta histórica": ["src/features/sales/SaleItemsEditor.jsx", /import ScanProductButton from "..\/..\/components\/barcode\/ScanProductButton";/],
   Recepción: ["src/pages/NewReceptionPage.jsx", /import ScanProductButton from "..\/components\/barcode\/ScanProductButton";/],
   Inventario: ["src/features/inventory/InventoryManager.jsx", /import ScanProductButton from "..\/..\/components\/barcode\/ScanProductButton";/],
+  Trabajos: ["src/pages/WorksPage.jsx", /import ScanProductButton from "..\/components\/barcode\/ScanProductButton";/],
 };
 for (const [screen, [file, importLine]] of Object.entries(screens)) {
   const source = read(file);
@@ -47,9 +48,10 @@ for (const [screen, [file, importLine]] of Object.entries(screens)) {
   assert.doesNotMatch(source, /<BarcodeInput actionOnly/, `${screen}: sin otro botón de escaneo de acción`);
 }
 
-// El texto "Escanear producto" solo se define en el botón compartido (y en Trabajos, fuera de este alcance).
-const holders = execSync("git grep -l \"actionLabel=\\\"Escanear producto\\\"\" -- src", {encoding: "utf8"}).split(/\r?\n/).filter(Boolean);
-assert.deepEqual(holders.filter((file) => !file.endsWith("WorksPage.jsx")), [], "ninguna pantalla de ítems define su propio botón Escanear producto");
+// El texto "Escanear producto" solo se define en el botón compartido (Trabajos incluido).
+const holders = execSync("git grep -l \"actionLabel=\\\"Escanear producto\\\"\" -- src || true", {encoding: "utf8"}).split(/\r?\n/).filter(Boolean);
+assert.deepEqual(holders, [], "ninguna pantalla define su propio botón Escanear producto");
+assert.match(read("src/pages/WorksPage.jsx"), /<ScanProductButton continuous=\{false\} /, "Trabajos: lectura única, como antes");
 
 // --- 2. Orden en el código: el escaneo va primero y las demás acciones son secundarias -------------------------------------
 const items = read("src/components/ui/DocumentItemsEditor.jsx");
@@ -57,13 +59,15 @@ assert.ok(items.indexOf("<ScanProductButton") < items.indexOf("onClick={onOpenCa
 assert.match(items, /<Button type="button" variant="secondary" onClick=\{onOpenCatalog\}>Agregar desde inventario<\/Button>/);
 
 const reception = read("src/pages/NewReceptionPage.jsx");
-const receptionActions = reception.slice(reception.indexOf('<div className="ui-step-head__actions">'));
+const receptionActions = reception.slice(reception.indexOf('<div className="ui-step-head__actions reception-items-actions">'));
 assert.ok(receptionActions.indexOf("<ScanProductButton") < receptionActions.indexOf("Importar factura o documento"), "Recepción: Escanear antes de Importar");
 assert.match(receptionActions, /<Button type="button" variant="secondary" icon=\{FileUp\}[\s\S]{0,80}?>Importar factura o documento<\/Button>/, "Recepción: Importar es secundario");
 
 const inventory = read("src/features/inventory/InventoryManager.jsx");
 const inventoryHeader = inventory.slice(inventory.indexOf('<div className="erp-module-actions inventory-header-actions">'));
 assert.ok(inventoryHeader.indexOf("<ScanProductButton continuous={false}") > -1 && inventoryHeader.indexOf("<ScanProductButton") < inventoryHeader.indexOf("importOptions.length"), "Inventario: Escanear es lo primero de las acciones del encabezado");
+assert.match(inventory, /className="inventory-button inventory-button--secondary" onClick=\{openNewItem\}><AppIcon icon=\{PackagePlus\}/, "Inventario: Nuevo ítem es secundario");
+assert.doesNotMatch(inventory, /inventory-button--primary" onClick=\{openNewItem\}><AppIcon icon=\{PackagePlus\}/, "Inventario: el único primario de la fila de acciones es Escanear");
 assert.doesNotMatch(inventory, /\{\(!cannotWrite \|\| canStartPurchase\) && <div className="erp-module-intro">/, "Inventario: el encabezado con Escanear lo ven todos los roles");
 assert.match(inventory, /<BarcodeInput actionLabel="Escanear"/, "el campo de código de barras del formulario no cambia");
 

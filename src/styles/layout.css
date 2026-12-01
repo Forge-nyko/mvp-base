@@ -1482,11 +1482,15 @@ body:has(.topbar .environment-notice--inline) .environment-notice--floating {
 }
 
 @media (max-width: 640px) {
+  /* En móvil la insignia flotante no es una barra de ancho completo: es una píldora chica en la esquina, con el texto
+     corto "QA local", para no tapar botones ni contenido al pie de la pantalla. */
   .environment-notice--floating {
     bottom: var(--space-2);
-    left: var(--space-2);
+    left: auto;
+    line-height: 1;
+    padding: var(--space-1) var(--space-2);
     right: var(--space-2);
-    text-align: center;
+    white-space: nowrap;
   }
 
   .topbar {
