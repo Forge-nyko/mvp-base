@@ -55,6 +55,9 @@ import InventoryCatalogManager from "./InventoryCatalogManager";
 import InventoryImportDialog from "./InventoryImportDialog";
 import { MarketReferencesDialog } from "../references/MarketPriceReferencesView";
 import UnitSelector from "./UnitSelector";
+// Mismo icono "i" de ayuda que Reportes (botón real, teclado, clic/toque). Su CSS vive en
+// src/styles/interior.css, global; no se importa ningún CSS de otro feature.
+import ReportsInfoTip from "../reports/ReportsInfoTip";
 import "./inventory.css";
 import {userErrorMessage} from "../../domain/userFacingError.mjs";
 
@@ -103,6 +106,11 @@ const INVENTORY_NAME_PLACEHOLDERS = Object.freeze({
   producto: "Ej. Cámara IP modelo X100",
   servicio: "Ej. Instalación y configuración de cámaras",
   actividad: "Ej. Hora técnica en terreno",
+});
+const INVENTORY_DESCRIPTION_PLACEHOLDERS = Object.freeze({
+  producto: "Agrega detalles útiles para identificar este producto",
+  servicio: "Agrega detalles útiles para identificar este servicio",
+  actividad: "Agrega detalles útiles para identificar esta actividad",
 });
 const INVENTORY_UNIT_COST_PLACEHOLDERS = Object.freeze({
   servicio: "Costo por unidad del servicio",
@@ -628,9 +636,11 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
 
       <ResponsiveDialog className="inventory-item-dialog" open={formOpen} onClose={closeForm} size="large" eyebrow="Inventario" title={editingItem ? "Editar ítem" : "Nuevo ítem"} description={editingItem ? `Código ${editingItem.codigoInterno || editingItem.sku || "heredado"}` : "Registra la identidad, clasificación y valores comerciales del ítem."} footer={<><div className="inventory-footer-price"><span>Precio de venta (neto)</span><strong>{formatBusinessAmount(effectivePrice)}</strong>{manualPriceEnabled && <small>Sugerido {formatBusinessAmount(calculatedPrice)}</small>}</div><Button type="button" variant="secondary" disabled={saving} onClick={closeForm}>Cancelar</Button><Button type="submit" form="inventory-item-form" loading={saving}>{saving ? "Guardando…" : editingItem ? "Guardar cambios" : "Crear ítem"}</Button></>}>
         <form id="inventory-item-form" className={`inventory-item-form inventory-item-form--${draft.tipoItem}`} onSubmit={saveItem}>
+          <div className="inventory-type-row">
           <div className="inventory-type-selector" role="group" aria-label="Tipo de ítem">{INVENTORY_TYPES.map((type) => { const TypeIcon = INVENTORY_TYPE_ICONS[type.value]; return <button key={type.value} type="button" className={draft.tipoItem === type.value ? "is-active" : ""} aria-pressed={draft.tipoItem === type.value} disabled={Boolean(editingItem) && draft.tipoItem !== type.value} onClick={() => selectType(type.value)}><AppIcon icon={TypeIcon} size={16} />{type.label}</button>; })}</div>
-          <p className="inventory-type-hint">{INVENTORY_TYPE_HINTS[draft.tipoItem]}</p>
-          <section className="inventory-form-section"><h3>Identificación</h3>
+          <ReportsInfoTip label="Qué cambia según el tipo de ítem">{INVENTORY_TYPE_HINTS[draft.tipoItem]}</ReportsInfoTip>
+          </div>
+          <section className="inventory-form-section"><h3>Identificación</h3>{!editingItem && <ReportsInfoTip className="inventory-section-tip" label="Qué es el código interno">El código interno se asigna automáticamente al guardar.</ReportsInfoTip>}
             <div className="inventory-grid-12">
               <Field field="nombre" span={isProductDraft ? 6 : 12} label="Nombre del ítem" required error={fieldErrors.nombre}><input autoFocus className="erp-control" value={draft.nombre} onChange={(event) => updateDraft("nombre", event.target.value)} maxLength={140} placeholder={INVENTORY_NAME_PLACEHOLDERS[draft.tipoItem]} /></Field>
               {isProductDraft && <Field field="marca" span={3} label="Marca" error={fieldErrors.marca}><input className="erp-control" value={draft.marca} onChange={(event) => updateDraft("marca", event.target.value)} maxLength={100} placeholder="Ej. Marca" /></Field>}
@@ -641,9 +651,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
             </div>
             <div className="inventory-identity-meta-row">
               <button type="button" className="inventory-link-button" onClick={openCatalogManager}>Administrar áreas y categorías</button>
-              {editingItem
-                ? <dl className="inventory-code-readout"><dt>Código interno</dt><dd className="inventory-code-input">{draft.codigoInterno || "Sin código (registro heredado)"}</dd></dl>
-                : <p className="inventory-code-help">El código interno se asigna automáticamente al guardar.</p>}
+              {editingItem && <dl className="inventory-code-readout"><dt>Código interno</dt><dd className="inventory-code-input">{draft.codigoInterno || "Sin código (registro heredado)"}</dd></dl>}
             </div>
           </section>
           <section className="inventory-form-section inventory-price-card">
@@ -657,13 +665,13 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
               {!isProductDraft && unitField}
             </div>
             {legacyV2SuggestedPrice !== null && legacyV2SuggestedPrice !== calculatedPrice && <p className="inventory-feedback inventory-feedback--notice">El precio sugerido de este producto incluía el IVA de compra. Al guardar se recalcula sobre el costo neto: {formatBusinessAmount(legacyV2SuggestedPrice)} → {formatBusinessAmount(calculatedPrice)}.</p>}
-            <label className="inventory-manual-price-toggle"><input type="checkbox" checked={manualPriceEnabled} onChange={(event) => { const enabled = event.target.checked; setManualPriceEnabled(enabled); if (!enabled) updateDraft("precioManual", ""); }} /><span>Definir precio de venta manual</span></label>
+            <div className="inventory-manual-price-row"><label className="inventory-manual-price-toggle"><input type="checkbox" checked={manualPriceEnabled} onChange={(event) => { const enabled = event.target.checked; setManualPriceEnabled(enabled); if (!enabled) updateDraft("precioManual", ""); }} /><span>Definir precio de venta manual</span></label><ReportsInfoTip label="Qué hace el precio de venta manual">Reemplaza el precio sugerido por el que tú definas.</ReportsInfoTip></div>
             {manualPriceEnabled && <div className="inventory-price-grid inventory-price-grid--pair"><Field field="precioManual" label="Precio de venta manual (neto)" error={fieldErrors.precioManual}><input className="erp-control" type="number" min="0" step={moneyStep} value={draft.precioManual} onChange={(event) => updateDraft("precioManual", event.target.value)} placeholder="Define el precio que cobrarás al cliente" /></Field><PriceResult label="Precio sugerido" value={calculatedPrice} /></div>}
             <p className="inventory-price-line">Precio de venta (neto): <strong>{formatBusinessAmount(effectivePrice)}</strong> · con IVA: <strong>{priceWithTax === null ? "sin tasa de IVA configurada" : formatBusinessAmount(priceWithTax)}</strong></p>
           </section>
-          {draft.tipoItem === "producto" && <section className="inventory-form-section"><h3>Existencias</h3><div className="inventory-form-grid inventory-form-grid--three"><Field field="stock" label={editingItem ? "Stock actual" : "Stock inicial"} error={fieldErrors.stock}><input className="erp-control" type="number" min="0" step="any" value={draft.stock} onChange={(event) => updateDraft("stock", event.target.value)} placeholder="¿Cuántas unidades tienes disponibles?" /></Field><Field field="stockMinimo" label="Stock mínimo" error={fieldErrors.stockMinimo}><input className="erp-control" type="number" min="0" step="any" value={draft.stockMinimo} onChange={(event) => updateDraft("stockMinimo", event.target.value)} placeholder="Alerta desde cuántas unidades" /></Field>{unitField}</div><p className="inventory-stock-helper">{stockHelperText}</p>{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">{unitChangeWarning}</p>}</section>}
+          {draft.tipoItem === "producto" && <section className="inventory-form-section"><h3>Existencias</h3><ReportsInfoTip className="inventory-section-tip" label="Cuándo se marca el stock bajo">{stockHelperText}</ReportsInfoTip><div className="inventory-form-grid inventory-form-grid--three"><Field field="stock" label={editingItem ? "Stock actual" : "Stock inicial"} error={fieldErrors.stock}><input className="erp-control" type="number" min="0" step="any" value={draft.stock} onChange={(event) => updateDraft("stock", event.target.value)} placeholder="¿Cuántas unidades tienes disponibles?" /></Field><Field field="stockMinimo" label="Stock mínimo" error={fieldErrors.stockMinimo}><input className="erp-control" type="number" min="0" step="any" value={draft.stockMinimo} onChange={(event) => updateDraft("stockMinimo", event.target.value)} placeholder="Alerta desde cuántas unidades" /></Field>{unitField}</div>{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">{unitChangeWarning}</p>}</section>}
           <section className="inventory-form-section"><h3>{isProductDraft ? "Descripción y origen de compra" : "Descripción"}</h3>
-            <Field field="descripcion" label="Descripción"><textarea className="erp-control inventory-textarea" rows="2" maxLength={1200} value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} placeholder="Agrega detalles útiles para identificar este producto" /></Field>
+            <Field field="descripcion" label="Descripción"><textarea className="erp-control inventory-textarea" rows="2" maxLength={1200} value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} placeholder={INVENTORY_DESCRIPTION_PLACEHOLDERS[draft.tipoItem]} /></Field>
             {draft.tipoItem === "producto" && <div className="inventory-purchase-origin-grid" role="group" aria-label="Origen de compra"><Field field="proveedorNombre" label="Proveedor" error={fieldErrors.proveedorNombre}><input className="erp-control" value={draft.proveedorNombre} onChange={(event) => updateDraft("proveedorNombre", event.target.value)} maxLength={180} placeholder="Ej. Proveedor principal" /></Field><Field field="proveedorRut" label={`${providerFiscalLabel} proveedor`} error={fieldErrors.proveedorRut}><FiscalIdInput className="erp-control" countryCode={businessCountryCode} value={draft.proveedorRut} onChange={(value) => updateDraft("proveedorRut", value)} maxLength={20} placeholder={getFiscalIdentifierPlaceholder(businessCountryCode)} /></Field><Field field="fechaCompraReferencia" label="Fecha de compra" error={fieldErrors.fechaCompraReferencia}><input className="erp-control" type="date" value={draft.fechaCompraReferencia} onChange={(event) => updateDraft("fechaCompraReferencia", event.target.value)} /></Field><Field field="numeroFacturaReferencia" label="Nº factura" error={fieldErrors.numeroFacturaReferencia}><input className="erp-control" value={draft.numeroFacturaReferencia} onChange={(event) => updateDraft("numeroFacturaReferencia", event.target.value)} maxLength={120} placeholder="Ej. 000123" /></Field></div>}
           </section>
           {feedback.type === "error" && <p className="inventory-feedback inventory-feedback--error" role="alert">{feedback.message}</p>}

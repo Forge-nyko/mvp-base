@@ -30,17 +30,20 @@ function ReportsInfoTip({children, className = "", label}) {
     };
     const onKeyDown = (event) => {
       if (event.key !== "Escape") return;
+      // Dentro de un diálogo (p. ej. el formulario de Inventario), Escape también cierra el
+      // diálogo: se escucha en captura y se detiene aquí para cerrar solo la aclaración.
       event.preventDefault();
+      event.stopPropagation();
       close();
       buttonRef.current?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("resize", close);
     window.addEventListener("scroll", close, true);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", close, true);
     };
@@ -49,7 +52,13 @@ function ReportsInfoTip({children, className = "", label}) {
   const toggle = () => {
     if (!open && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
-      const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - EDGE));
+      // Dentro de un diálogo el panel se acota al borde del diálogo (no solo al de la ventana);
+      // si el botón queda cerca del borde derecho, el panel se desplaza hacia la izquierda.
+      const bounds = buttonRef.current.closest('[role="dialog"]')?.getBoundingClientRect();
+      const minLeft = Math.max(EDGE, (bounds?.left ?? 0) + EDGE);
+      const maxRight = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - EDGE;
+      const panelWidth = Math.min(PANEL_WIDTH, window.innerWidth - 2 * EDGE);
+      const left = Math.max(minLeft, Math.min(rect.left, maxRight - panelWidth));
       setPosition({left, top: rect.bottom + 6});
     }
     setOpen((value) => !value);

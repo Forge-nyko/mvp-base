@@ -202,6 +202,8 @@ assert.match(price, /\{isProductDraft && <label data-inventory-field="exentoIva"
 assert.ok(price.includes("<span>Exento de IVA</span>") && price.includes("disabled={exemptionLocked}") && price.includes("fieldErrors.exentoIva"));
 assert.match(price, /<div className="inventory-price-grid">\s*\{isProductDraft/, "Costo, exención y recargo en una fila de 3 columnas.");
 assert.ok(price.includes("Definir precio de venta manual"), "El precio manual es visible dentro del bloque de precio.");
+assert.match(price, /<span>Definir precio de venta manual<\/span><\/label><ReportsInfoTip label="Qué hace el precio de venta manual">Reemplaza el precio sugerido por el que tú definas\.<\/ReportsInfoTip><\/div>/, "El ⓘ del precio manual va junto a la casilla, fuera de la etiqueta.");
+assert.ok(price.includes("Solo la administración del negocio puede cambiar esta marca."), "El aviso de Exento de IVA sigue visible.");
 assert.match(price, /Precio de venta \(neto\): <strong>\{formatBusinessAmount\(effectivePrice\)\}<\/strong> · con IVA: <strong>/);
 assert.equal((price.match(/inventory-price-line/g) || []).length, 1, "Una sola fila de resultado de precio.");
 // El IVA de venta usa SIEMPRE la tasa del negocio: la marca de exención afecta solo al costo (compra).
@@ -228,7 +230,9 @@ const minPos = stockSection.indexOf('field="stockMinimo"');
 const unitPos = stockSection.indexOf("{unitField}");
 assert.ok(stockPos > 0 && stockPos < minPos && minPos < unitPos, "Stock inicial, stock mínimo y unidad, en ese orden.");
 assert.match(stockSection, /label=\{editingItem \? "Stock actual" : "Stock inicial"\}/);
-assert.match(stockSection, /<p className="inventory-stock-helper">\{stockHelperText\}<\/p>/);
+// El texto de stock bajo va en el icono "i" junto al título (mismo texto, dinámico), no a la vista.
+assert.match(stockSection, /<h3>Existencias<\/h3><ReportsInfoTip className="inventory-section-tip" label="Cuándo se marca el stock bajo">\{stockHelperText\}<\/ReportsInfoTip>/);
+assert.doesNotMatch(stockSection, /inventory-stock-helper/);
 assert.match(manager, /getInventoryLowStockHelperText\(draft\.stockMinimo, settings\)/);
 assert.doesNotMatch(manager, /Se marcará como stock bajo al alcanzar el mínimo\./, "Texto antiguo e incompleto retirado.");
 assert.match(stockSection, /\{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">\{unitChangeWarning\}<\/p>\}/);
@@ -269,6 +273,24 @@ assert.match(manager, /servicio: "Costo por unidad del servicio"/);
 assert.match(manager, /actividad: "Costo por unidad de la actividad"/);
 assert.match(manager, /placeholder=\{INVENTORY_UNIT_COST_PLACEHOLDERS\[draft\.tipoItem\]\}/);
 assert.doesNotMatch(manager, /placeholder="Ej\. Cámara IP modelo X100"/);
+// Descripción: el placeholder nombra el tipo (antes decía "este producto" también en Servicio y Actividad).
+assert.match(manager, /producto: "Agrega detalles útiles para identificar este producto"/);
+assert.match(manager, /servicio: "Agrega detalles útiles para identificar este servicio"/);
+assert.match(manager, /actividad: "Agrega detalles útiles para identificar esta actividad"/);
+assert.match(manager, /placeholder=\{INVENTORY_DESCRIPTION_PLACEHOLDERS\[draft\.tipoItem\]\}/);
+assert.doesNotMatch(manager, /placeholder="Agrega detalles útiles para identificar este producto"/);
+// Ayudas explicativas en el icono "i" de Reportes (ReportsInfoTip); las que cambian cómo se llena el campo siguen visibles.
+assert.match(manager, /import ReportsInfoTip from "\.\.\/reports\/ReportsInfoTip";/);
+assert.match(manager, /<ReportsInfoTip label="Qué cambia según el tipo de ítem">\{INVENTORY_TYPE_HINTS\[draft\.tipoItem\]\}<\/ReportsInfoTip>/);
+// El ⓘ del código interno va junto al título de Identificación, no en la fila de "Administrar áreas y categorías".
+assert.match(manager, /<h3>Identificación<\/h3>\{!editingItem && <ReportsInfoTip className="inventory-section-tip" label="Qué es el código interno">El código interno se asigna automáticamente al guardar\.<\/ReportsInfoTip>\}/);
+assert.doesNotMatch(identity.slice(identity.indexOf('inventory-identity-meta-row')), /ReportsInfoTip/, "la fila de áreas y categorías no lleva el ⓘ del código");
+// El panel del ⓘ se acota al borde del diálogo que lo contiene.
+assert.match(await readFile(new URL("../src/features/reports/ReportsInfoTip.jsx", import.meta.url), "utf8"), /closest\('\[role="dialog"\]'\)/);
+assert.doesNotMatch(manager, /inventory-type-hint|inventory-code-help/);
+assert.match(manager, /label="Recargo \(%\)" required hint=\{markupBaseHint\}/, "la base del recargo sigue visible");
+assert.match(manager, /hint="Conserva ceros iniciales\." hintInline/, "lo que cambia cómo se llena sigue visible");
+assert.doesNotMatch(manager, /<(?:label|Field)[^>]*>[^<]*<ReportsInfoTip/, "el icono nunca va dentro de la etiqueta de un campo");
 
 // Servicio y actividad: sin marca, modelo, código de barras, existencias ni origen de compra.
 for (const productOnly of ['isProductDraft && <Field field="marca"', 'isProductDraft && <Field field="modelo"', 'isProductDraft && <Field field="codigoBarras"', 'draft.tipoItem === "producto" && <section className="inventory-form-section"><h3>Existencias', 'draft.tipoItem === "producto" && <div className="inventory-purchase-origin-grid" role="group" aria-label="Origen de compra">']) {
