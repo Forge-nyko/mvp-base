@@ -6,6 +6,7 @@ import Button from "../../components/ui/Button";
 import LoadingState from "../../components/ui/LoadingState";
 import MoreActionsMenu from "../../components/ui/MoreActionsMenu";
 import ResponsiveDialog from "../../components/ui/ResponsiveDialog";
+import StatusBadge from "../../components/ui/StatusBadge";
 import {SkeletonCards, SkeletonRegion, SkeletonTable} from "../../components/ui/Skeleton";
 import BarcodeInput from "../../components/barcode/BarcodeInput";
 import ScanProductButton from "../../components/barcode/ScanProductButton";
@@ -715,7 +716,7 @@ function StockPresentation({ item, lowStockSettings }) {
 
 function InventoryList({ areas, cannotWrite, categories, items, lowStockSettings, onArchive, onEdit, onReactivate, onView, onViewReferences }) {
   const formatBusinessAmount = useBusinessMoney();
-  return <><div className="erp-table-region erp-desktop-only"><table className="erp-table inventory-table"><thead><tr><th>SKU</th><th>Ítem</th><th>Tipo</th><th>Stock</th><th className="inventory-table__price">Precio</th><th className="inventory-table__status">Estado</th><th>Acciones</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td className="inventory-code">{item.codigoInterno || item.sku || "—"}</td><td><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button><IdentityMetadata item={item} /></td><td>{getInventoryTypeLabel(item.tipoItem)}{item.tipoItem !== "producto" && <small>{item.unidad}</small>}</td><td><StockPresentation item={item} lowStockSettings={lowStockSettings} /></td><td className="inventory-table__price"><strong>{formatBusinessAmount(item.precioEfectivo)}</strong></td><td className="inventory-table__status"><Status item={item} /></td><td><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></td></tr>)}</tbody></table></div><div className="erp-card-list erp-mobile-only">{items.map((item) => <article className="erp-record-card inventory-mobile-card" key={item.id}><header className="erp-record-card__header"><div><span className="inventory-code">{item.codigoInterno || item.sku || "Sin código"}</span><h3 className="erp-record-card__title">{item.nombre}</h3><IdentityMetadata item={item} /><p className="erp-record-card__subtitle">{getInventoryTypeLabel(item.tipoItem)} · {item.unidad}</p></div><Status item={item} /></header><dl className="erp-meta-grid"><div className="erp-meta"><dt className="erp-meta__label">Clasificación</dt><dd className="erp-meta__value">{getInventoryAreaLabel(item, areas)} / {getInventoryCategoryLabel(item, categories)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Costo / precio</dt><dd className="erp-meta__value">{formatBusinessAmount(item.costoBase)} / {formatBusinessAmount(item.precioEfectivo)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Stock</dt><dd className="erp-meta__value"><StockPresentation item={item} lowStockSettings={lowStockSettings} /></dd></div></dl><button type="button" className="inventory-button inventory-button--secondary" onClick={() => onView(item)}>Ver detalle</button><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></article>)}</div></>;
+  return <><div className="erp-table-region erp-desktop-only"><table className="erp-table inventory-table"><thead><tr><th>SKU</th><th>Ítem</th><th>Tipo</th><th>Stock</th><th className="inventory-table__price">Precio</th><th className="inventory-table__status">Estado</th><th>Acciones</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td className="inventory-code">{item.codigoInterno || item.sku || "—"}</td><td><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button><IdentityMetadata item={item} /></td><td>{getInventoryTypeLabel(item.tipoItem)}{item.tipoItem !== "producto" && <small>{item.unidad}</small>}</td><td><StockPresentation item={item} lowStockSettings={lowStockSettings} /></td><td className="inventory-table__price"><strong>{formatBusinessAmount(item.precioEfectivo)}</strong></td><td className="inventory-table__status"><Status item={item} /></td><td><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></td></tr>)}</tbody></table></div><div className="erp-card-list erp-mobile-only">{items.map((item) => <article className="erp-record-card inventory-mobile-card" key={item.id}><header className="erp-record-card__header"><div><span className="inventory-code">{item.codigoInterno || item.sku || "Sin código"}</span><h3 className="erp-record-card__title"><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button></h3><IdentityMetadata item={item} /><p className="erp-record-card__subtitle">{getInventoryTypeLabel(item.tipoItem)} · {item.unidad}</p></div><Status item={item} /></header><dl className="erp-meta-grid"><div className="erp-meta"><dt className="erp-meta__label">Clasificación</dt><dd className="erp-meta__value">{getInventoryAreaLabel(item, areas)} / {getInventoryCategoryLabel(item, categories)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Costo / precio</dt><dd className="erp-meta__value">{formatBusinessAmount(item.costoBase)} / {formatBusinessAmount(item.precioEfectivo)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Stock</dt><dd className="erp-meta__value"><StockPresentation item={item} lowStockSettings={lowStockSettings} /></dd></div></dl><button type="button" className="inventory-button inventory-button--secondary" onClick={() => onView(item)}>Ver detalle</button><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></article>)}</div></>;
 }
 
 // Lupa de referencias de mercado: botón de ícono visible en la fila (tabla y
@@ -767,34 +768,60 @@ function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categ
     adapted.proveedorNombre || adapted.proveedorRut ||
     adapted.fechaCompraReferencia || adapted.numeroFacturaReferencia
   );
-  return <ResponsiveDialog open onClose={onClose} size="large" eyebrow="Inventario" title={adapted.nombre} description={adapted.codigoInterno || adapted.sku || "Registro heredado sin código"} footer={<Actions item={adapted} cannotWrite={cannotWrite} onEdit={onEdit} onArchive={onArchive} onReactivate={onReactivate} onViewReferences={onViewReferences} />}>
-    <dl className="inventory-detail-grid">
-      <Detail label="SKU / código interno" value={adapted.codigoInterno || "No informado"} />
-      {adapted.tipoItem === "producto" && <><Detail label="Marca" value={adapted.marca || "No informada"} /><Detail label="Modelo" value={adapted.modelo || "No informado"} /><Detail label="Código de barras" value={adapted.codigoBarras || "No informado"} /></>}
-      {hasPurchaseReference && <><Detail label="Proveedor de referencia" value={adapted.proveedorNombre || "No informado"} /><Detail label={`${getFiscalIdentifierLabel(countryCode)} proveedor`} value={adapted.proveedorRut || "No informado"} /><Detail label="Fecha de compra" value={adapted.fechaCompraReferencia ? formatDate(adapted.fechaCompraReferencia) : "No informada"} /><Detail label="Nº factura" value={adapted.numeroFacturaReferencia || "No informado"} /></>}
+  const isProduct = adapted.tipoItem === "producto";
+  const lowStock = isProduct && isInventoryLowStock(adapted, lowStockSettings);
+  // Cada sección declara sus campos como <Detail>. Un campo sin dato (value null o vacío) no ocupa lugar: su nombre
+  // va a la línea final "Sin informar". Un 0 sí es un dato.
+  const groups = [
+    {id: "identificacion", title: "Identificación", fields: <>
+      <Detail label="SKU / código interno" value={adapted.codigoInterno || null} />
+      {isProduct && <><Detail label="Marca" value={adapted.marca || null} /><Detail label="Modelo" value={adapted.modelo || null} /><Detail label="Código de barras" value={adapted.codigoBarras || null} /></>}
+    </>},
+    {id: "compra", title: "Compra de referencia", fields: hasPurchaseReference ? <>
+      <Detail label="Proveedor de referencia" value={adapted.proveedorNombre || null} /><Detail label={`${getFiscalIdentifierLabel(countryCode)} proveedor`} value={adapted.proveedorRut || null} /><Detail label="Fecha de compra" value={adapted.fechaCompraReferencia ? formatDate(adapted.fechaCompraReferencia) : null} /><Detail label="Nº factura" value={adapted.numeroFacturaReferencia || null} />
+    </> : null},
+    {id: "clasificacion", title: "Clasificación", fields: <>
       <Detail label="Tipo" value={getInventoryTypeLabel(adapted.tipoItem)} />
       <Detail label="Área" value={getInventoryAreaLabel(adapted, areas)} />
       <Detail label="Categoría" value={getInventoryCategoryLabel(adapted, categories)} />
       <Detail label="Unidad" value={adapted.unidad} />
-      {adapted.tipoItem === "producto" ? <>
-        <Detail label="Costo neto" value={formatBusinessAmount(adapted.costoBase)} />
-        <Detail label="Costo con IVA (referencia)" value={paidCostReference} />
-        {showCosts && <Detail label="Costo promedio neto" value={adapted.costoPromedio === null ? "Sin adquisiciones" : formatMoney(adapted.costoPromedio, currency, businessLocale)} />}
-        {showCosts && <Detail label="Último costo neto" value={adapted.ultimoCosto === null ? "Sin adquisiciones" : formatMoney(adapted.ultimoCosto, currency, businessLocale)} />}
-        {showCosts && adapted.valorInventario !== null && <Detail label="Valor vigente del stock" value={formatMoney(adapted.valorInventario, adapted.valorInventarioMoneda || currency, businessLocale)} />}
-        {showCosts && <Detail label="Último proveedor" value={providerName} />}
-        <Detail label="Recargo" value={`${adapted.margenDeseado}%`} />
-        <Detail label="Precio sugerido" value={formatBusinessAmount(adapted.precioCalculado)} />
-        <Detail label="Precio de venta final" value={formatBusinessAmount(adapted.precioEfectivo)} />
-      </> : <>
-        <Detail label="Costo unitario" value={formatBusinessAmount(adapted.costoBase)} />
-        <Detail label="Recargo" value={`${adapted.margenDeseado}%`} />
-        <Detail label="Precio sugerido" value={formatBusinessAmount(adapted.precioCalculado)} />
-        <Detail label="Precio de venta final" value={formatBusinessAmount(adapted.precioEfectivo)} />
-      </>}
-      {adapted.tipoItem === "producto" && <><Detail label="Stock actual" value={describeQuantity(adapted.stock, adapted.unidadStock || adapted.unidad, businessLocale)} /><Detail label="Stock mínimo" value={adapted.stockMinimo} /><Detail label="Nivel de stock" value={isInventoryLowStock(adapted, lowStockSettings) ? "Stock bajo" : "Disponible"} /></>}
+    </>},
+    {id: "costos", title: "Costos y precio", fields: isProduct ? <>
+      <Detail label="Costo neto" value={formatBusinessAmount(adapted.costoBase)} />
+      <Detail label="Costo con IVA (referencia)" value={paidCostReference} />
+      {showCosts && <Detail label="Costo promedio neto" value={adapted.costoPromedio === null ? null : formatMoney(adapted.costoPromedio, currency, businessLocale)} />}
+      {showCosts && <Detail label="Último costo neto" value={adapted.ultimoCosto === null ? null : formatMoney(adapted.ultimoCosto, currency, businessLocale)} />}
+      {showCosts && adapted.valorInventario !== null && <Detail label="Valor vigente del stock" value={formatMoney(adapted.valorInventario, adapted.valorInventarioMoneda || currency, businessLocale)} />}
+      {showCosts && <Detail label="Último proveedor" value={adapted.ultimoProveedor?.razonSocial || null} />}
+      <Detail label="Recargo" value={`${adapted.margenDeseado}%`} />
+      <Detail label="Precio sugerido" value={formatBusinessAmount(adapted.precioCalculado)} />
+    </> : <>
+      <Detail label="Costo unitario" value={formatBusinessAmount(adapted.costoBase)} />
+      <Detail label="Recargo" value={`${adapted.margenDeseado}%`} />
+      <Detail label="Precio sugerido" value={formatBusinessAmount(adapted.precioCalculado)} />
+    </>},
+    {id: "existencias", title: "Existencias", fields: isProduct ? <Detail label="Stock mínimo" value={adapted.stockMinimo} /> : null},
+  ].map((group) => {
+    const details = flattenDetails(group.fields);
+    return {...group, present: details.filter((detail) => !isMissingDetail(detail.props.value)), missing: details.filter((detail) => isMissingDetail(detail.props.value)).map((detail) => detail.props.label)};
+  });
+  const missingLabels = groups.flatMap((group) => group.missing);
+  return <ResponsiveDialog className="inventory-detail-dialog" open onClose={onClose} size="large" eyebrow="Inventario" title={adapted.nombre} description={adapted.codigoInterno || adapted.sku || "Registro heredado sin código"} footer={<Actions item={adapted} cannotWrite={cannotWrite} onEdit={onEdit} onArchive={onArchive} onReactivate={onReactivate} onViewReferences={onViewReferences} />}>
+    <dl className="inventory-detail-summary" aria-label="Resumen del ítem">
+      <div className="inventory-detail-summary__tile inventory-detail-summary__tile--price"><dt>Precio de venta final</dt><dd>{formatBusinessAmount(adapted.precioEfectivo)}</dd></div>
+      {isProduct
+        ? <>
+          <div className="inventory-detail-summary__tile"><dt>Stock actual</dt><dd>{describeQuantity(adapted.stock, adapted.unidadStock || adapted.unidad, businessLocale)}</dd></div>
+          <div className="inventory-detail-summary__tile"><dt>Nivel de stock</dt><dd><StatusBadge variant={lowStock ? "warning" : "success"}>{lowStock ? "Stock bajo" : "Disponible"}</StatusBadge></dd></div>
+        </>
+        : <div className="inventory-detail-summary__tile"><dt>Stock</dt><dd>No aplica</dd></div>}
     </dl>
+    {groups.filter((group) => group.present.length > 0).map((group) => <section className="inventory-detail-section" key={group.id} aria-labelledby={`inventory-detail-${group.id}`}>
+      <h3 id={`inventory-detail-${group.id}`}>{group.title}</h3>
+      <dl className="inventory-detail-grid">{group.present.map((detail) => React.cloneElement(detail, {key: detail.props.label}))}</dl>
+    </section>)}
     {adapted.descripcion && <div className="inventory-detail-description"><strong>Descripción</strong><p>{adapted.descripcion}</p></div>}
+    {missingLabels.length > 0 && <p className="inventory-detail-missing"><strong>Sin informar:</strong> {missingLabels.join(", ")}</p>}
     {showAcquisitions && adapted.tipoItem === "producto" && <AcquisitionHistory acquisitions={acquisitions} state={acquisitionsState} />}
   </ResponsiveDialog>;
 }
@@ -825,5 +852,15 @@ function AcquisitionHistory({ acquisitions, state }) {
   </section>;
 }
 function Detail({ label, value }) { return <div><dt>{label}</dt><dd>{value}</dd></div>; }
+// Aplana los <Detail> de una sección (a través de fragmentos y condicionales) para separar los que tienen dato.
+function flattenDetails(node, out = []) {
+  React.Children.forEach(node, (child) => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === React.Fragment) flattenDetails(child.props.children, out);
+    else out.push(child);
+  });
+  return out;
+}
+const isMissingDetail = (value) => value === null || value === undefined || value === "";
 
 export default InventoryManager;
