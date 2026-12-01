@@ -20,6 +20,7 @@ import {
   buildQuoteTerms,
 } from "./quoteDocumentLayout.mjs";
 import { formatMoney } from "../utils/formatters.js";
+import { alignNumericHeaders } from "./documentTableAlign.mjs";
 
 // Espejo en RGB de los tokens --color-document-* (tokens.css): jsPDF no lee CSS.
 const NAVY = [18, 55, 101];
@@ -506,6 +507,7 @@ function buildTableDefinition(quote) {
     head: [columns.map((column) => column.header)],
     body: quote.items.map((item, index) => columns.map((column) => valueFor(item, index, column.key))),
     columnStyles,
+    didParseCell: alignNumericHeaders(columns),
   };
 }
 
@@ -547,6 +549,7 @@ export function buildQuotePdfDocument({ quote: rawQuote, companyProfile, logoDat
       textColor: WHITE,
     },
     columnStyles: table.columnStyles,
+    didParseCell: table.didParseCell,
     willDrawPage: (data) => {
       if (data.pageNumber > 1) drawPageHeader();
     },

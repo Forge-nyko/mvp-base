@@ -2914,14 +2914,14 @@ function buildPlainQuoteEmail({ quote, mensaje, proposalUrl }) {
     "",
     mensaje,
     "",
-    `Cotizacion: ${quote.numero || quote.id || "-"}`,
+    `Cotización: ${quote.numero || quote.id || "-"}`,
     `Fecha: ${formatQuoteDate(quote.fecha, formatQuoteLocale(quote))}`,
     `Total: ${formatQuoteTotal(quote)}`,
-    `Validez: ${validityDays} dias`,
+    `Validez: ${validityDays} días`,
     "",
     "El detalle de los productos, servicios, condiciones comerciales y observaciones se encuentra en el documento PDF adjunto.",
     "",
-    "Revisa y responde la cotizacion en este enlace:",
+    "Revisa y responde la cotización en este enlace:",
     proposalUrl,
     "",
     companyContact || companyAddress ? `Contacto ${companyName}:` : "",
@@ -3016,7 +3016,7 @@ async function sendEmailWithResend({
     const message =
       error.message ||
       error.name ||
-      "El proveedor de correo rechazo el envio.";
+      "El proveedor de correo rechazó el envío.";
     throw new Error(message);
   }
 

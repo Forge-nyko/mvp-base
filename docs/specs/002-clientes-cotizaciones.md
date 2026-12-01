@@ -54,6 +54,8 @@ nombre del impuesto se presentan desde ese snapshot, sin asumir una tasa fija. L
 acciones operativas y la aceptación pública permanecen fuera de la hoja comercial;
 el rediseño no modifica estados, transiciones, stock ni creación automática de venta.
 
+**Tabla de ítems y correo (2026-12-01).** Los encabezados de las columnas numéricas (Cantidad, Precio unitario, Descuento y Total) van alineados a la derecha, igual que sus valores, en la vista previa, la impresión y el PDF. La vista previa y la impresión ya lo hacían con `.numeric`; el PDF no, porque `jspdf-autotable` aplica `columnStyles.halign` solo al cuerpo. El ayudante `alignNumericHeaders` (`src/domain/documentTableAlign.mjs`, opción `didParseCell`) alinea el encabezado y lo usan los PDF de cotización y de orden de compra. El documento de venta es solo HTML (ya alineado). El correo de cotización arma su texto en `functions/index.js` (`buildPlainQuoteEmail`, `buildQuoteEmailHtml`): se corrigieron «Cotización:», «Validez: N días», «Revisa y responde la cotización…» y el mensaje de error del proveedor («rechazó el envío»). Requiere desplegar la Function `sendQuoteEmail` (el correo de órdenes de compra, `sendPurchaseOrderEmail`, comparte `sendEmailWithResend`, así que también se redespliega al desplegar `index.js`).
+
 # Duplicación de documentos históricos
 
 Una cotización que ya no es editable directamente puede duplicarse como un borrador independiente. La operación sigue el flujo:

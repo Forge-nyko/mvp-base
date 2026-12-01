@@ -1256,6 +1256,17 @@ for (const [name, quote] of scenarios) {
   fs.writeFileSync(file, Buffer.from(result.doc.output("arraybuffer")));
   assert.equal(result.quote.total, quote.total);
   if (name === "03-multipage") assert.ok(result.doc.getNumberOfPages() >= 2);
+  // Tabla de ítems: el encabezado de las columnas numéricas va a la derecha, como sus cifras (autoTable solo alinea el cuerpo con columnStyles).
+  {
+    const headCells = Object.values(result.doc.lastAutoTable.head[0].cells);
+    const bodyCells = Object.values(result.doc.lastAutoTable.body[0].cells);
+    assert.equal(headCells.length, bodyCells.length);
+    headCells.forEach((cell, index) => {
+      const numeric = ["Cantidad", "Precio unitario", "Descuento", "Total"].includes(cell.raw);
+      assert.equal(cell.styles.halign, numeric ? "right" : "left", `${name}: encabezado «${cell.raw}»`);
+      assert.equal(bodyCells[index].styles.halign, cell.styles.halign, `${name}: «${cell.raw}» se alinea igual que sus valores`);
+    });
+  }
   console.log(`PDF_VALIDATION ${name} pages=${result.doc.getNumberOfPages()} file=${file}`);
 }
 
@@ -1334,6 +1345,13 @@ for (const [name, quote] of scenarios) {
   assert.equal(JSON.stringify(store.get("negocios/b1/cotizaciones/q1")), originalBefore, "la original no cambia");
   assert.doesNotMatch(sourceQuotePersistence.slice(sourceQuotePersistence.indexOf("async function duplicateQuoteAsDraftHandler"), sourceQuotePersistence.indexOf("async function updateQuoteDraftHandler")), /linkedWorkFields|writeCommercialLink|trabajoId/, "el duplicado no toca trabajos");
 }
+
+// El mismo ayudante alinea los encabezados numéricos del PDF de la orden de compra; la vista previa y la impresión HTML
+// (quote, sale y orden) ya los alinean con `.numeric` (más específico que `th`).
+assert.match(fs.readFileSync("src/domain/purchaseOrderDocument.mjs", "utf8"), /didParseCell: alignNumericHeaders\(columns\)[\s\S]*didParseCell: table\.didParseCell/);
+assert.match(sourceQuoteDocument, /didParseCell: alignNumericHeaders\(columns\)[\s\S]*didParseCell: table\.didParseCell/);
+assert.match(sourceQuotePrintView, /\.quote-document-preview \.numeric\{text-align:right/);
+assert.match(sourceQuotePrintView, /<th className="numeric">Total<\/th>/);
 
 // Acciones del menú "Más acciones": diálogos de la app con texto específico, sin confirm()/alert() nativos.
 assert.doesNotMatch(sourceHistory, /window\.confirm|globalThis\.confirm|confirm\(|window\.alert/, "el historial de cotizaciones no usa diálogos nativos del navegador");

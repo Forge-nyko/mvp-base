@@ -789,6 +789,24 @@ const sharedDialogSource = fs.readFileSync(
   "utf8"
 );
 const historySource = fs.readFileSync("src/pages/QuoteHistoryPage.jsx", "utf8");
+
+// Texto del correo de cotización armado en el servidor (texto plano y HTML): con tildes y ñ, sin palabras comunes sin acentuar.
+{
+  const start = functionSource.indexOf("function buildPlainQuoteEmail");
+  const end = functionSource.indexOf("async function sendEmailWithResend");
+  assert.ok(start > 0 && end > start);
+  const emailSource = functionSource.slice(start, end);
+  assert.match(emailSource, /`Cotización: \$\{quote\.numero/);
+  assert.match(emailSource, /`Validez: \$\{validityDays\} días`/);
+  assert.match(emailSource, /"Revisa y responde la cotización en este enlace:"/);
+  assert.match(emailSource, /Cotizaci&oacute;n \$\{escapeHtml/);
+  assert.match(emailSource, /Validez: \$\{escapeHtml\(validityDays\)\} d&iacute;as/);
+  assert.match(emailSource, /Revisar y responder cotizaci&oacute;n/);
+  assert.match(functionSource, /"El proveedor de correo rechazó el envío\."/);
+  const visible = emailSource.replace(/\.\w+/g, "").replace(/\$\{[^}]*\}/g, "");
+  assert.doesNotMatch(visible, /(cotizacion|dias|dia|envio|numero|direccion|telefono|informacion|aprobacion|pagina)/i, "el correo no tiene palabras comunes sin tilde");
+}
+
 const toastRouteSyncSource = fs.readFileSync(
   "src/components/ToastRouteSync.jsx",
   "utf8"

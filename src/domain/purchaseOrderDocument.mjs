@@ -5,6 +5,7 @@ import { resolveDocumentCompany } from "./companySnapshot.mjs";
 import { getCountryFormCopy } from "./countryFormCopy.mjs";
 import { buildNetTotalsRows, getLegalNameBelowTitle } from "./documentPrintLayout.mjs";
 import { formatMoney } from "../utils/formatters.js";
+import { alignNumericHeaders } from "./documentTableAlign.mjs";
 
 const NAVY = [18, 55, 101];
 const RED = [181, 34, 45];
@@ -379,6 +380,7 @@ function buildTableDefinition(order) {
         ...(column.numeric ? { halign: "right" } : {}),
       },
     ])),
+    didParseCell: alignNumericHeaders(columns),
   };
 }
 
@@ -420,6 +422,7 @@ export function buildPurchaseOrderPdfDocument({ order: rawOrder, companyProfile 
       textColor: NAVY,
     },
     columnStyles: table.columnStyles,
+    didParseCell: table.didParseCell,
     willDrawPage: (data) => {
       if (data.pageNumber > 1) drawCompactHeader();
     },
