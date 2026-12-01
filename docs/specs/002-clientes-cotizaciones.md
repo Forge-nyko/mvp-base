@@ -68,6 +68,8 @@ La copia obtiene un ID, número, fecha, creador y timestamps nuevos mediante el 
 
 La idempotencia usa `negocios/{businessId}/quoteDuplicateRequests/{requestId}`. Repetir la misma solicitud devuelve la misma copia y no consume otro correlativo. El backend agrega `cotizacionOrigenId` y `cotizacionOrigenNumero` únicamente como trazabilidad informativa.
 
+**Qué hereda y qué no la copia (2026-12-01).** La copia nace `borrador`, con número y fecha de hoy (el vencimiento se recalcula desde hoy) y conserva cliente, asunto (`proyectoNombre`), ítems, descuentos, alcance, condiciones, observaciones, tratamiento tributario, vigencia y la opción de aceptación pública. **No hereda** el trabajo (`trabajoId`, `trabajoNumero`, `trabajoTitulo`), ni venta, ni fechas o estados de emisión, aceptación o rechazo, ni el historial de eventos. La duplicación tampoco escribe nada en el trabajo de la original (ni vínculo comercial ni recuento de cotizaciones vinculadas) y ya no depende de que ese trabajo exista. Si la copia debe asociarse a un trabajo, se hace al editar el borrador. Reemplaza lo que antes hacía la Function (copiar el vínculo y registrarlo en el trabajo). Las copias creadas antes de este cambio conservan el vínculo que ya tenían. `cotizacionOrigenId` y `cotizacionOrigenNumero` siguen como trazabilidad informativa. Cambia `functions/quotePersistence.js` (`duplicateQuoteAsDraftHandler`): requiere desplegar Functions. Prueba: `quote-model-smoke` (`test:quotes`) ejecuta el handler con un Firestore simulado y una original aceptada con trabajo y venta.
+
 `MEMBER` no recibe la acción y Functions rechaza un intento directo. La duplicación no cambia estados, no envía correo, no genera PDF y no emite automáticamente.
 
 # Seguridad y reglas

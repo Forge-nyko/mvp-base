@@ -143,6 +143,76 @@ function getExpiryAlertLabel(alert, quote) {
   return `Vence en ${alert.days} días`;
 }
 
+// Texto del diálogo de confirmación de cada acción del menú "Más acciones". El
+// título dice qué se hace sobre qué cotización ("Marcar COT-2026-0001 como emitida").
+function getPendingActionCopy(pendingAction) {
+  if (!pendingAction) return null;
+  const {type, quote, estado} = pendingAction;
+  const number = getQuoteDisplayNumber(quote, quote.id || "-");
+  if (type === "archive") {
+    return {
+      title: `Archivar ${number}`,
+      body: "Se ocultará del historial principal y podrás restaurarla más adelante.",
+      confirm: "Archivar",
+      working: "Archivando...",
+    };
+  }
+  if (type === "restore") {
+    return {
+      title: `Restaurar ${number}`,
+      body: `Volverá a la lista como ${(statusLabels[estado] || estado).toLowerCase()}.`,
+      confirm: "Restaurar",
+      working: "Restaurando...",
+    };
+  }
+  if (type === "reopen") {
+    return {
+      title: `Reabrir ${number}`,
+      body: "La respuesta anterior se conservará en el historial y se habilitará una nueva oportunidad de respuesta.",
+      confirm: "Reabrir",
+      working: "Reabriendo...",
+    };
+  }
+  if (type === "duplicate") {
+    return {
+      title: `Duplicar ${number} como pendiente`,
+      body: "Se creará un nuevo documento editable. El original permanecerá sin cambios.",
+      confirm: "Duplicar",
+      working: "Creando copia...",
+    };
+  }
+  if (estado === "emitida") {
+    return {
+      title: `Marcar ${number} como emitida`,
+      body: "Indica que la cotización fue enviada al cliente. No registra una venta.",
+      confirm: "Marcar como emitida",
+      working: "Guardando...",
+    };
+  }
+  if (estado === "rechazada") {
+    return {
+      title: `Marcar ${number} como rechazada`,
+      body: "El cliente no aceptó la propuesta. Podrás reabrirla más adelante.",
+      confirm: "Marcar como rechazada",
+      working: "Guardando...",
+    };
+  }
+  if (estado === "vencida") {
+    return {
+      title: `Marcar ${number} como vencida`,
+      body: "La propuesta ya no está vigente. Podrás reabrirla más adelante.",
+      confirm: "Marcar como vencida",
+      working: "Guardando...",
+    };
+  }
+  return {
+    title: `Cambiar el estado de ${number}`,
+    body: `El estado pasará a ${(statusLabels[estado] || estado || "").toLowerCase()}.`,
+    confirm: "Confirmar",
+    working: "Guardando...",
+  };
+}
+
 function getEmailActionHint(quote) {
   const estado = quote?.estado || "borrador";
 
@@ -178,8 +248,12 @@ function QuoteHistoryPage({ userId, role }) {
   const [duplicatingQuoteId, setDuplicatingQuoteId] = useState("");
   const [acceptingQuoteId, setAcceptingQuoteId] = useState("");
   const [acceptQuote, setAcceptQuote] = useState(null);
+  // Acción del menú "Más acciones" a la espera de confirmación: {type, quote, estado?}.
+  const [pendingAction, setPendingAction] = useState(null);
+  const [confirmingAction, setConfirmingAction] = useState(false);
   const [quoteEventsById, setQuoteEventsById] = useState({});
   const reopenRequestIdsRef = useRef(new Map());
+  const pendingActionCopy = getPendingActionCopy(pendingAction);
   const canDuplicate = canDuplicateQuotes(role);
   const canDelete = canDeleteQuotes(role);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -334,20 +408,11 @@ function QuoteHistoryPage({ userId, role }) {
 
   const handleChangeStatus = async (quoteId, estado, options = {}) => {
     const {
-      confirm = true,
       estadoAnterior,
       notify = true,
       requestId,
       successTitle,
     } = options;
-
-    if (confirm) {
-      const confirmed = window.confirm(
-        "¿Seguro que deseas cambiar el estado de esta cotización?"
-      );
-
-      if (!confirmed) return false;
-    }
 
     setSavingStatus(true);
     setError("");
@@ -394,31 +459,56 @@ function QuoteHistoryPage({ userId, role }) {
     }
   };
 
-  const handleArchiveQuote = async (quote) => {
-    const confirmed = window.confirm(
-      "¿Seguro que deseas archivar esta cotización? Se ocultará del historial principal y podrás restaurarla más adelante."
-    );
+  // Las acciones del menú no se ejecutan al tocarlas: abren un diálogo de la app
+  // con texto específico (sin confirm() nativo) y se ejecutan al confirmar.
+  const handleArchiveQuote = (quote) => setPendingAction({type: "archive", quote});
 
-    if (!confirmed) return;
-
-    const estadoActual = quote.estado || "borrador";
-    const updated = await handleChangeStatus(quote.id, "archivada", {
-      confirm: false,
-      estadoAnterior: estadoActual,
-      successTitle: "Cotización archivada",
-    });
-    if (!updated) return;
-  };
-
-  const handleRestoreQuote = async (quote) => {
+  const getRestoredStatus = (quote) => {
     const canRestorePreviousState =
       statusLabels[quote.estadoAnterior] && quote.estadoAnterior !== "archivada";
-    const estadoRestaurado = canRestorePreviousState
-      ? quote.estadoAnterior
-      : "borrador";
-    await handleChangeStatus(quote.id, estadoRestaurado, {
-      successTitle: "Cotización restaurada",
-    });
+    return canRestorePreviousState ? quote.estadoAnterior : "borrador";
+  };
+
+  const handleRestoreQuote = (quote) =>
+    setPendingAction({type: "restore", quote, estado: getRestoredStatus(quote)});
+
+  // Marcar como emitida / rechazada / vencida desde el menú de acciones.
+  const handleRequestStatusChange = (quoteId, estado) => {
+    const quote = quotes.find((item) => item.id === quoteId);
+    if (!quote) return;
+    setPendingAction({type: "status", quote, estado});
+  };
+
+  const handleClosePendingAction = () => {
+    if (confirmingAction) return;
+    setPendingAction(null);
+  };
+
+  const handleConfirmPendingAction = async () => {
+    if (!pendingAction || confirmingAction) return;
+    const {type, quote, estado} = pendingAction;
+    setConfirmingAction(true);
+    try {
+      if (type === "archive") {
+        await handleChangeStatus(quote.id, "archivada", {
+          estadoAnterior: quote.estado || "borrador",
+          successTitle: "Cotización archivada",
+        });
+      } else if (type === "restore") {
+        await handleChangeStatus(quote.id, estado, {
+          successTitle: "Cotización restaurada",
+        });
+      } else if (type === "status") {
+        await handleChangeStatus(quote.id, estado);
+      } else if (type === "reopen") {
+        await runReopenQuote(quote);
+      } else if (type === "duplicate") {
+        await runDuplicateQuote(quote);
+      }
+    } finally {
+      setConfirmingAction(false);
+      setPendingAction(null);
+    }
   };
 
   const handleRequestDelete = (quote) => {
@@ -462,7 +552,7 @@ function QuoteHistoryPage({ userId, role }) {
     navigate(`/cotizaciones/${quoteId}/editar`);
   };
 
-  const handleReopenQuote = async (quote) => {
+  const handleReopenQuote = (quote) => {
     if (quote.ventaId) {
       sileo.error({
         title: "La cotización ya tiene una venta",
@@ -470,9 +560,10 @@ function QuoteHistoryPage({ userId, role }) {
       });
       return;
     }
-    if (!window.confirm(
-      "¿Reabrir esta cotización? La respuesta anterior se conservará en el historial."
-    )) return;
+    setPendingAction({type: "reopen", quote});
+  };
+
+  const runReopenQuote = async (quote) => {
     let requestId = reopenRequestIdsRef.current.get(quote.id);
     if (!requestId) {
       requestId = createQuoteDeliveryRequestId("reopen");
@@ -505,10 +596,9 @@ function QuoteHistoryPage({ userId, role }) {
     navigate(`/ventas/${quote.ventaId}`);
   };
 
-  const handleDuplicateQuote = async (quote) => {
-    if (!window.confirm(
-      "Se creará un nuevo documento editable. El original permanecerá sin cambios."
-    )) return;
+  const handleDuplicateQuote = (quote) => setPendingAction({type: "duplicate", quote});
+
+  const runDuplicateQuote = async (quote) => {
     const requestId = duplicateRequestIdsRef.current.get(quote.id) ||
       createQuoteDuplicateRequestId();
     duplicateRequestIdsRef.current.set(quote.id, requestId);
@@ -553,7 +643,6 @@ function QuoteHistoryPage({ userId, role }) {
     acceptanceRequestIdsRef.current.set(quote.id, requestId);
     setAcceptingQuoteId(quote.id);
     const accepted = await handleChangeStatus(quote.id, "aceptada", {
-      confirm: false,
       notify: false,
       requestId,
     });
@@ -766,7 +855,7 @@ function QuoteHistoryPage({ userId, role }) {
                           inRow
                           quote={quote}
                           disabled={savingStatus}
-                          onChangeStatus={handleChangeStatus}
+                          onChangeStatus={handleRequestStatusChange}
                           onArchive={handleArchiveQuote}
                           onRestore={handleRestoreQuote}
                           onEditDraft={handleEditDraft}
@@ -798,7 +887,7 @@ function QuoteHistoryPage({ userId, role }) {
             duplicatingQuoteId={duplicatingQuoteId}
             onAcceptQuote={handleAcceptQuote}
             onArchive={handleArchiveQuote}
-            onChangeStatus={handleChangeStatus}
+            onChangeStatus={handleRequestStatusChange}
             onDuplicate={handleDuplicateQuote}
             onEditDraft={handleEditDraft}
             onDelete={canDelete ? handleRequestDelete : undefined}
@@ -843,7 +932,7 @@ function QuoteHistoryPage({ userId, role }) {
               <QuoteActions
                 quote={selectedQuote}
                 disabled={savingStatus}
-                onChangeStatus={handleChangeStatus}
+                onChangeStatus={handleRequestStatusChange}
                 onArchive={handleArchiveQuote}
                 onRestore={handleRestoreQuote}
                 onEditDraft={handleEditDraft}
@@ -913,6 +1002,37 @@ function QuoteHistoryPage({ userId, role }) {
           Al aceptar se registrará una venta confirmada y se actualizará el stock
           disponible. Si falta stock, la aceptación se conservará con abastecimiento pendiente.
         </p>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        open={Boolean(pendingAction)}
+        onClose={handleClosePendingAction}
+        size="small"
+        eyebrow="Cotizaciones"
+        title={pendingActionCopy?.title || ""}
+        footer={
+          <div className="erp-actions" style={styles.prepareSaleActions}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={confirmingAction}
+              onClick={handleClosePendingAction}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              loading={confirmingAction}
+              onClick={handleConfirmPendingAction}
+            >
+              {confirmingAction
+                ? pendingActionCopy?.working
+                : pendingActionCopy?.confirm}
+            </Button>
+          </div>
+        }
+      >
+        <p style={styles.prepareSaleNotice}>{pendingActionCopy?.body}</p>
       </ResponsiveDialog>
 
       <ResponsiveDialog

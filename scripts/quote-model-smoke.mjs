@@ -1259,4 +1259,92 @@ for (const [name, quote] of scenarios) {
   console.log(`PDF_VALIDATION ${name} pages=${result.doc.getNumberOfPages()} file=${file}`);
 }
 
+// Duplicar: la copia es un documento nuevo (pendiente, sin trabajo, venta ni rastro de emisión/aceptación),
+// con número nuevo y fecha de hoy; conserva cliente, asunto, ítems, descuentos, condiciones y notas.
+{
+  const {calculateExpiryDate: serverExpiryDate, duplicateQuoteAsDraftHandler} = require("../functions/quotePersistence.js");
+  class FakeHttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  const store = new Map();
+  const writes = [];
+  let autoId = 0;
+  const refFor = (path) => ({
+    path,
+    id: path.split("/").pop(),
+    collection: (name) => ({doc: (id) => refFor(`${path}/${name}/${id || `auto-${++autoId}`}`)}),
+  });
+  const snapshotFor = (ref) => ({exists: store.has(ref.path), id: ref.id, data: () => store.get(ref.path)});
+  const transaction = {
+    get: async (ref) => snapshotFor(ref),
+    set: (ref, data) => { writes.push({op: "set", path: ref.path}); store.set(ref.path, data); },
+    create: (ref, data) => { writes.push({op: "create", path: ref.path}); store.set(ref.path, data); },
+    update: (ref, data) => { writes.push({op: "update", path: ref.path}); store.set(ref.path, {...store.get(ref.path), ...data}); },
+  };
+  const businessRef = refFor("negocios/b1");
+  store.set("negocios/b1/clientes/c1", {negocioId: "b1", clienteId: "c1", estado: "activo", tipoCliente: "persona", rut: "11.111.111-1", nombreRazonSocial: "Cliente Uno"});
+  store.set("negocios/b1/trabajos/t1", {negocioId: "b1", numero: "TRB-2026-0002", titulo: "Trabajo original", cotizacionesVinculadas: 1});
+  const original = {
+    ...quoteFixture(),
+    negocioId: "b1",
+    clienteId: "c1",
+    numero: "COT-2026-0007",
+    estado: "aceptada",
+    fecha: "2026-01-10",
+    fechaVencimiento: "2026-01-25",
+    trabajoId: "t1",
+    trabajoNumero: "TRB-2026-0002",
+    trabajoTitulo: "Trabajo original",
+    ventaId: "v1",
+    ventaNumero: "VTA-2026-0001",
+    emitidaEn: "histórico",
+    aceptadaEn: "histórico",
+    estadoAnterior: "emitida",
+    cotizacionOrigenId: "otra-anterior",
+  };
+  store.set("negocios/b1/cotizaciones/q1", original);
+  const originalBefore = JSON.stringify(original);
+  const result = await duplicateQuoteAsDraftHandler({
+    request: {auth: {uid: "u1"}, data: {requestId: "dup-request-0001", sourceId: "q1"}},
+    db: {runTransaction: (operation) => operation(transaction)},
+    FieldValue: {serverTimestamp: () => "ts"},
+    HttpsError: FakeHttpsError,
+    requireBusinessAccess: async () => ({businessId: "b1", businessRef}),
+    now: new Date("2026-12-01T15:00:00Z"),
+  });
+  const copy = store.get(`negocios/b1/cotizaciones/${result.quote.id}`);
+  assert.equal(copy.estado, "borrador", "la copia nace pendiente");
+  assert.equal(copy.numero, "COT-2026-0001", "número nuevo del contador");
+  assert.notEqual(copy.numero, original.numero);
+  assert.equal(copy.fecha, "2026-12-01", "fecha de hoy");
+  assert.equal(copy.fechaVencimiento, serverExpiryDate("2026-12-01", original.validezDias), "vencimiento desde hoy");
+  for (const field of ["trabajoId", "trabajoNumero", "trabajoTitulo", "ventaId", "ventaNumero", "emitidaEn", "aceptadaEn", "estadoAnterior"]) {
+    assert.equal(field in copy, false, `la copia no hereda ${field}`);
+    assert.equal(field in result.quote, false, `la respuesta no incluye ${field}`);
+  }
+  assert.equal(copy.cotizacionOrigenId, "q1", "la trazabilidad apunta a la original, no a la anterior de la original");
+  assert.equal(copy.clienteId, "c1");
+  assert.equal(copy.proyectoNombre, original.proyectoNombre);
+  assert.deepEqual(copy.items.map((item) => item.nombre), original.items.map((item) => item.nombre));
+  assert.equal(copy.condicionesPago, original.condicionesPago);
+  assert.equal(copy.total, result.quote.total);
+  assert.equal(writes.some((write) => write.path.includes("/trabajos/")), false, "no se escribe nada en el trabajo de la original");
+  assert.equal(store.get("negocios/b1/trabajos/t1").cotizacionesVinculadas, 1, "el trabajo conserva su recuento de cotizaciones");
+  assert.equal("trabajoId" in store.get(`negocios/b1/quoteDuplicateRequests/dup-request-0001`), false, "la solicitud idempotente tampoco guarda el trabajo");
+  assert.equal(JSON.stringify(store.get("negocios/b1/cotizaciones/q1")), originalBefore, "la original no cambia");
+  assert.doesNotMatch(sourceQuotePersistence.slice(sourceQuotePersistence.indexOf("async function duplicateQuoteAsDraftHandler"), sourceQuotePersistence.indexOf("async function updateQuoteDraftHandler")), /linkedWorkFields|writeCommercialLink|trabajoId/, "el duplicado no toca trabajos");
+}
+
+// Acciones del menú "Más acciones": diálogos de la app con texto específico, sin confirm()/alert() nativos.
+assert.doesNotMatch(sourceHistory, /window\.confirm|globalThis\.confirm|confirm\(|window\.alert/, "el historial de cotizaciones no usa diálogos nativos del navegador");
+assert.match(sourceHistory, /title: `Marcar \$\{number\} como emitida`/, "Marcar como emitida nombra la cotización");
+assert.match(sourceHistory, /title: `Archivar \$\{number\}`/, "Archivar nombra la cotización");
+assert.match(sourceHistory, /title: `Reabrir \$\{number\}`/);
+assert.match(sourceHistory, /title: `Duplicar \$\{number\} como pendiente`/);
+assert.match(sourceHistory, /open=\{Boolean\(pendingAction\)\}/, "un diálogo de la app confirma la acción pendiente");
+assert.match(sourceHistory, /onChangeStatus=\{handleRequestStatusChange\}/, "cambiar el estado pasa primero por la confirmación");
+assert.doesNotMatch(sourceHistory, /onChangeStatus=\{handleChangeStatus\}/, "ningún menú cambia el estado sin confirmar");
+assert.match(sourceHistory, /title="Eliminar cotización"/, "Eliminar sigue en su diálogo propio");
+assert.match(sourceHistory, /Esta acción es permanente y no se puede deshacer/, "Eliminar advierte que es permanente");
+
 console.log("QUOTE_MODEL_SMOKE_OK");
