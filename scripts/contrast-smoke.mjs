@@ -21,7 +21,10 @@ import {fileURLToPath} from "node:url";
 // aparte como danger-600/panel o brand-400 contra las 6 superficies), y
 // calcula el contraste real con la fórmula de luminancia relativa de WCAG 2.
 //
-// SOLO modo oscuro: lo que los pasos 2-8 midieron y corrigieron a mano fue
+// OSCURO Y GRAFITO: grafito (:root[data-theme="dark"][data-palette="graphite"])
+// hereda el bloque oscuro y se mide con exactamente los mismos pares.
+//
+// SOLO modo oscuro (y su variante grafito): lo que los pasos 2-8 midieron y corrigieron a mano fue
 // exclusivamente el valor OSCURO de cada token (el claro es el diseño
 // original, nunca auditado en esta etapa). Además, varios pares (brand-400
 // contra las 6 superficies; -200/-300 de las familias semánticas contra
@@ -95,7 +98,17 @@ function parseTokens(css) {
   assert.ok(Object.keys(darkOverrides).length > 0, "El bloque oscuro de tokens.css no declara ningún token");
   const dark = {...light, ...darkOverrides};
 
-  return {light, dark};
+  // Grafito es una variante del oscuro (data-theme="dark" + data-palette=
+  // "graphite"): hereda el bloque oscuro y sobrescribe su paleta. Mismo
+  // criterio que arriba: sin bloque, "grafito" sería una copia silenciosa
+  // del oscuro y el smoke mediría otra cosa.
+  const graphiteBlockMatch = /:root\[data-theme="dark"\]\[data-palette="graphite"\]\s*\{([\s\S]*?)\n\}/.exec(blanked);
+  if (!graphiteBlockMatch) throw new Error('No se encontró el bloque :root[data-theme="dark"][data-palette="graphite"] en tokens.css');
+  const graphiteOverrides = extractDeclarations(graphiteBlockMatch[1]);
+  assert.ok(Object.keys(graphiteOverrides).length > 0, "El bloque grafito de tokens.css no declara ningún token");
+  const graphite = {...dark, ...graphiteOverrides};
+
+  return {light, dark, graphite};
 }
 
 // --- WCAG 2: luminancia relativa y contraste. ---
@@ -257,18 +270,18 @@ const CHART_MIRRORS = [
   ...["#94a3b8", "#38bdf8", "#45b8a8", "#f2685f", "#d97706", "#93a3ac"].map((hex) => ({file: "src/pages/DashboardPage.jsx", hex, kind: "nontext", note: `DashboardPage estado de cotización ${hex}`})),
 ];
 
-async function checkChartMirrors(tokens, results) {
+async function checkChartMirrors(themeName, tokens, results) {
   const panel = tokens["--color-surface-panel"];
   const sources = new Map();
   for (const mirror of CHART_MIRRORS) {
     if (!sources.has(mirror.file)) sources.set(mirror.file, (await readFile(path.join(ROOT, mirror.file), "utf8")).toLowerCase());
     if (!sources.get(mirror.file).includes(mirror.hex)) {
-      results.missing.push(`${mirror.file} ya no contiene ${mirror.hex} ("${mirror.note}"): actualiza CHART_MIRRORS.`);
+      results.missing.push(`${themeName}: ${mirror.file} ya no contiene ${mirror.hex} ("${mirror.note}"): actualiza CHART_MIRRORS.`);
       continue;
     }
     const ratio = contrastRatio(mirror.hex, panel);
     const threshold = mirror.threshold ?? (mirror.kind === "text" ? TEXT_THRESHOLD : NONTEXT_THRESHOLD);
-    const entry = {theme: "oscuro", note: mirror.note, fg: mirror.hex, bg: "--color-surface-panel", ratio: Math.round(ratio * 100) / 100, threshold, kind: mirror.kind};
+    const entry = {theme: themeName, note: mirror.note, fg: mirror.hex, bg: "--color-surface-panel", ratio: Math.round(ratio * 100) / 100, threshold, kind: mirror.kind};
     if (ratio < threshold) results.failures.push(entry);
     else results.passes.push(entry);
   }
@@ -300,11 +313,16 @@ function checkTheme(themeName, tokens, results) {
 
 async function main() {
   const css = await readFile(TOKENS_CSS, "utf8");
-  const {dark} = parseTokens(css);
+  const {dark, graphite} = parseTokens(css);
 
+  // Los espejos de Chart.js llevan colores fijos en JS, no leen tokens: en
+  // grafito se pintan igual, pero sobre el panel de grafito, así que se miden
+  // también contra ese panel.
   const results = {passes: [], failures: [], missing: []};
-  checkTheme("oscuro", dark, results);
-  await checkChartMirrors(dark, results);
+  for (const [themeName, tokens] of [["oscuro", dark], ["grafito", graphite]]) {
+    checkTheme(themeName, tokens, results);
+    await checkChartMirrors(themeName, tokens, results);
+  }
 
   if (results.missing.length) {
     console.error(`FALLÓ: ${results.missing.length} par(es) no se pudieron verificar (token inexistente).`);
@@ -312,10 +330,10 @@ async function main() {
   }
 
   if (results.failures.length) {
-    console.error(`FALLÓ: ${results.failures.length} par(es) en modo oscuro no cumplen su umbral WCAG (regresión sobre lo verificado en la etapa 5).`);
+    console.error(`FALLÓ: ${results.failures.length} par(es) no cumplen su umbral WCAG (regresión sobre lo verificado en la etapa 5, oscuro y grafito).`);
     for (const f of results.failures) {
       console.error(
-        `  - ${f.note}: ${f.ratio}:1 (umbral ${f.threshold}:1, ${f.kind === "text" ? "texto" : "no-textual"}) — ${f.fg} sobre ${f.bg}`
+        `  - [${f.theme}] ${f.note}: ${f.ratio}:1 (umbral ${f.threshold}:1, ${f.kind === "text" ? "texto" : "no-textual"}) — ${f.fg} sobre ${f.bg}`
       );
     }
   }
@@ -324,8 +342,9 @@ async function main() {
     assert.fail("contrast-smoke: ver violaciones arriba");
   }
 
+  const countOf = (name) => results.passes.filter((entry) => entry.theme === name).length;
   console.log(
-    `OK: ${results.passes.length} pares de modo oscuro verificados contra tokens.css, todos cumplen su umbral WCAG (4.5:1 texto, 3:1 no-textual).`
+    `OK: ${results.passes.length} pares verificados contra tokens.css (oscuro ${countOf("oscuro")}, grafito ${countOf("grafito")}), todos cumplen su umbral WCAG (4.5:1 texto, 3:1 no-textual).`
   );
   console.log("CONTRAST_SMOKE_OK");
 }

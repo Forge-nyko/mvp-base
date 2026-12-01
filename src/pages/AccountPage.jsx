@@ -5,6 +5,7 @@ import {
   MailWarning,
   Monitor,
   Moon,
+  MoonStar,
   RefreshCw,
   Save,
   ScrollText,
@@ -44,7 +45,9 @@ const THEME_OPTIONS = [
   { value: "system", label: "Sistema", icon: Monitor },
   { value: "light", label: "Claro", icon: Sun },
   { value: "dark", label: "Oscuro", icon: Moon },
+  { value: "graphite", label: "Grafito", icon: MoonStar },
 ];
+const THEME_NAMES = { light: "Claro", dark: "Oscuro", graphite: "Grafito" };
 const RESEND_COOLDOWN_SECONDS = 60;
 const PERSONAL_DOCUMENT_CONTEXT = Object.freeze({
   RUT: { placeholder: "Ej. 12.345.678-5", label: "RUT personal" },
@@ -432,7 +435,7 @@ function AccountPage({ legalAcceptance, onSessionRefresh, usuario }) {
                   <strong>
                     {themePreference === "system"
                       ? `Igual que el sistema (ahora ${isDarkTheme ? "oscuro" : "claro"})`
-                      : themePreference === "dark" ? "Oscuro" : "Claro"}
+                      : THEME_NAMES[themePreference]}
                   </strong>
                   <small>Es una preferencia de este dispositivo: se guarda en este navegador, no en tu cuenta.</small>
                 </div>

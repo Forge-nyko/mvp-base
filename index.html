@@ -4,17 +4,23 @@
     <meta charset="UTF-8" />
     <script>
       // Fija data-theme en <html> antes del primer pintado (etapa 5, paso 9).
-      // "valoracloud.theme" guarda la elección: "light", "dark" o "system";
-      // sin valor (o en Safari privado, donde localStorage puede fallar) se
-      // sigue al sistema, en vivo, igual que la antigua @media.
+      // "valoracloud.theme" guarda la elección: "light", "dark", "graphite" o
+      // "system"; sin valor (o en Safari privado, donde localStorage puede
+      // fallar) se sigue al sistema, en vivo, igual que la antigua @media.
+      // "graphite" es el oscuro con data-palette="graphite"; "system" nunca
+      // lo elige. Misma regla que applyThemePreference en
+      // src/hooks/useThemePreference.js: mantenerlas iguales.
       (function () {
         var root = document.documentElement;
         var query = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
         function applyTheme() {
           var preference = null;
           try { preference = window.localStorage.getItem("valoracloud.theme"); } catch (error) { preference = null; }
-          var dark = preference === "dark" || (preference !== "light" && Boolean(query && query.matches));
+          var graphite = preference === "graphite";
+          var dark = graphite || preference === "dark" || (preference !== "light" && Boolean(query && query.matches));
           root.setAttribute("data-theme", dark ? "dark" : "light");
+          if (graphite) root.setAttribute("data-palette", "graphite");
+          else root.removeAttribute("data-palette");
         }
         applyTheme();
         if (query && query.addEventListener) query.addEventListener("change", applyTheme);
