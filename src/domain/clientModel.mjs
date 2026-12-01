@@ -35,6 +35,26 @@ export function isClientDeleteConfirmed(value) {
   return String(value ?? "").trim().toLowerCase() === CLIENT_DELETE_CONFIRMATION_WORD;
 }
 
+// Historial de la ficha (Function obtenerHistorialCliente). Solo presentación: lo que bloquea el borrado
+// lo decide el servidor. "50 o más" cuando la búsqueda llegó al tope.
+export function formatClientHistoryCount(group) {
+  const count = Math.max(0, Number(group?.cantidad) || 0);
+  if (count === 0) return "Ninguna";
+  return group?.limitado ? `${count} o más` : String(count);
+}
+
+// Taller y Veterinaria, como una sola línea de cantidades: "2 vehículos, 1 paciente veterinario".
+export function describeClientOtherHistory(others) {
+  return (Array.isArray(others) ? others : [])
+    .filter((entry) => Number(entry?.cantidad) > 0)
+    .map((entry) => {
+      const count = Number(entry.cantidad);
+      if (entry.limitado) return `${count} o más ${entry.plural}`;
+      return `${count} ${count === 1 ? entry.singular : entry.plural}`;
+    })
+    .join(", ");
+}
+
 const CLIENT_TYPE_SET = new Set(CLIENT_TYPES);
 const CLIENT_STATUS_SET = new Set(CLIENT_STATUSES);
 const CLIENT_TEXT_FIELDS = Object.freeze({

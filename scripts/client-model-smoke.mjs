@@ -284,7 +284,6 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
 
   const clientsManagerDelete = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
   assert.match(clientsManagerDelete, /const canDelete = canDeleteClients\(role\)/);
-  assert.match(clientsManagerDelete, /\{canManage && canDelete && \(/);
   assert.match(clientsManagerDelete, /eliminarCliente\(businessId, deleteTarget\.clienteId, deleteConfirmation\)/);
   assert.match(clientsManagerDelete, /Esta acción es permanente y no se puede deshacer/);
   assert.match(clientsManagerDelete, /Si lo tiene, solo se puede archivar/);
@@ -306,19 +305,20 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
     constructor() { this.docs = new Map(); }
     seed(path, value) { this.docs.set(path, value); }
     snapshot(path) { const value = this.docs.get(path); return {id: path.split("/").at(-1), exists: value !== undefined, data: () => value, ref: {path}}; }
+    read(target) {
+      if (target.filters) {
+        const docs = [...this.docs.entries()]
+          .filter(([path]) => path.startsWith(`${target.path}/`) && !path.slice(target.path.length + 1).includes("/"))
+          .filter(([, value]) => target.filters.every(([field, expected]) => pick(value, field) === expected))
+          .slice(0, target.max).map(([path]) => this.snapshot(path));
+        return {docs, size: docs.length};
+      }
+      return this.snapshot(target.path);
+    }
     runTransaction(work) {
       const deletes = [];
       const transaction = {
-        get: async (target) => {
-          if (target.filters) {
-            const docs = [...this.docs.entries()]
-              .filter(([path]) => path.startsWith(`${target.path}/`) && !path.slice(target.path.length + 1).includes("/"))
-              .filter(([, value]) => target.filters.every(([field, expected]) => pick(value, field) === expected))
-              .slice(0, target.max).map(([path]) => this.snapshot(path));
-            return {docs, size: docs.length};
-          }
-          return this.snapshot(target.path);
-        },
+        get: async (target) => this.read(target),
         delete: (ref) => { deletes.push(ref.path); },
       };
       return work(transaction).then((result) => { deletes.forEach((path) => this.docs.delete(path)); return result; });
@@ -328,8 +328,14 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
     path,
     filters: [],
     max: Infinity,
-    doc: (id) => ({path: `${path}/${id}`, id}),
-    where(field, operator, value) { assert.equal(operator, "=="); return {...this, filters: [...this.filters, [field, value]], select() { return this; }, limit(count) { return {...this, max: count, select() { return this; }}; }}; },
+    doc: (id) => ({path: `${path}/${id}`, id, get: async () => db.read({path: `${path}/${id}`})}),
+    where(field, operator, value) {
+      assert.equal(operator, "==");
+      const query = {...this, filters: [...this.filters, [field, value]], get: async () => db.read(query)};
+      query.select = () => query;
+      query.limit = (count) => { query.max = count; return query; };
+      return query;
+    },
   });
   const businessId = "negocio-a";
   const businessRef = {collection: (name) => collectionOf(`negocios/${businessId}/${name}`)};
@@ -398,6 +404,106 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
   await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"});
   assert.equal(db.docs.has(`negocios/${businessId}/clientes/c1`), false, "un documento de otro negocio no bloquea");
   console.log("OK eliminación: solo OWNER/ADMIN, palabra «permanente», bloqueo por historial en 7 colecciones, libera el RUT y no toca otros negocios");
+
+  // Historial de la ficha (obtenerHistorialCliente): mismas colecciones que el borrado, enlaces solo si el rol abre el módulo.
+  const {obtenerHistorialClienteHandler} = require("../functions/clientHistory.js");
+  const history = (database, role, data = {clienteId: "c1"}, membershipExtra = {}) => obtenerHistorialClienteHandler({data}, {
+    db: database,
+    HttpsError,
+    requireBusinessAccess: async (request, deps, {roles, moduleId}) => {
+      assert.deepEqual(roles, ["OWNER", "ADMIN", "VENTAS", "MEMBER"]);
+      assert.equal(moduleId, "clientes");
+      if (!roles.includes(role)) throw new deps.HttpsError("permission-denied", "Rol sin permiso.");
+      return {businessId, businessRef, uid: "u1", membership: {rol: role, ...membershipExtra}, businessSnapshot: {data: () => ({paisCodigo: "CL"})}};
+    },
+  });
+  db = fresh();
+  assert.deepEqual(await history(db, "OWNER"), {
+    clienteId: "c1",
+    cotizaciones: {cantidad: 0, limitado: false, puedeAbrir: true, recientes: []},
+    ventas: {cantidad: 0, limitado: false, puedeAbrir: true, recientes: []},
+    trabajos: {cantidad: 0, limitado: false, puedeAbrir: true, recientes: []},
+    otros: [],
+    total: 0,
+    puedeEliminar: true,
+  });
+  db.seed(`negocios/${businessId}/cotizaciones/q1`, {negocioId: businessId, clienteId: "c1", numero: "COT-1", estado: "borrador", creadoEn: 100});
+  db.seed(`negocios/${businessId}/cotizaciones/q2`, {negocioId: businessId, cliente: {clienteId: "c1"}, clienteId: "c1", numero: "COT-2", estado: "emitida", creadoEn: 300});
+  db.seed(`negocios/${businessId}/ventas/v1`, {negocioId: businessId, clienteSnapshot: {clienteId: "c1"}, numero: "VTA-1", estado: "confirmada", creadoEn: 200});
+  db.seed(`negocios/${businessId}/trabajos/t1`, {negocioId: businessId, clienteId: "c1", numero: "TRB-1", titulo: "Red oficina", estado: "en_progreso", creadoEn: 50});
+  db.seed(`negocios/${businessId}/vehiculos/ve1`, {negocioId: businessId, clienteId: "c1"});
+  db.seed(`negocios/${businessId}/vehiculos/ve2`, {negocioId: businessId, clienteId: "c1"});
+  db.seed(`negocios/${businessId}/pacientesVeterinarios/p1`, {negocioId: businessId, tutorClienteId: "c1"});
+  db.seed(`negocios/${businessId}/ventas/otro`, {negocioId: businessId, clienteId: "c9", numero: "VTA-9"});
+  db.seed("negocios/negocio-b/ventas/ajena", {clienteId: "c1", numero: "VTA-X"});
+  const full = await history(db, "ADMIN");
+  assert.equal(full.total, 7);
+  assert.equal(full.puedeEliminar, false);
+  assert.deepEqual(full.cotizaciones.recientes.map((entry) => entry.numero), ["COT-2", "COT-1"], "sin duplicar y de la más reciente a la más antigua");
+  assert.equal(full.cotizaciones.cantidad, 2);
+  assert.deepEqual(full.ventas.recientes.map((entry) => entry.id), ["v1"]);
+  assert.equal(full.trabajos.recientes[0].titulo, "Red oficina");
+  assert.deepEqual(full.otros.map((entry) => [entry.coleccion, entry.cantidad]), [["vehiculos", 2], ["pacientesVeterinarios", 1]]);
+  const sales = await history(db, "VENTAS");
+  assert.equal(sales.cotizaciones.puedeAbrir, true);
+  assert.equal(sales.ventas.puedeAbrir, true);
+  assert.equal(sales.trabajos.puedeAbrir, false, "VENTAS no abre Trabajos");
+  assert.deepEqual(sales.trabajos.recientes, [], "sin enlaces a lo que el rol no abre");
+  assert.equal(sales.trabajos.cantidad, 1, "pero la cantidad sí cuenta para saber si se puede eliminar");
+  assert.equal(sales.puedeEliminar, false);
+  assert.equal((await history(db, "MEMBER", {clienteId: "c1"}, {profileId: "p", modules: ["trabajos"]})).trabajos.puedeAbrir, true);
+  assert.equal((await history(db, "MEMBER")).trabajos.puedeAbrir, false);
+  db.seed(`negocios/${businessId}/cotizaciones/q3`, {negocioId: businessId, clienteId: "c1", numero: "COT-3", creadoEn: 1});
+  for (let index = 0; index < 6; index += 1) db.seed(`negocios/${businessId}/cotizaciones/m${index}`, {negocioId: businessId, clienteId: "c1", numero: `M-${index}`, creadoEn: 1000 + index});
+  const many = await history(db, "OWNER");
+  assert.equal(many.cotizaciones.recientes.length, 5, "se muestran las 5 más recientes");
+  assert.equal(many.cotizaciones.cantidad, 9);
+  await rejects(history(db, "COMPRAS"), "permission-denied");
+  await rejects(history(db, "OWNER", {clienteId: "../x"}), "invalid-argument");
+  await rejects(history(db, "OWNER", {clienteId: "no-existe"}), "not-found");
+  db.seed(`negocios/${businessId}/clientes/c2`, {...storedClient, clienteId: "c2", negocioId: "otro"});
+  await rejects(history(db, "OWNER", {clienteId: "c2"}), "permission-denied");
+  // Coherencia con el borrado: lo que la ficha dice que se puede eliminar es lo que el servidor acepta.
+  for (const owner of [fresh(), (() => { const other = fresh(); other.seed(`negocios/${businessId}/citasVeterinarias/ci9`, {tutorClienteId: "c1"}); return other; })()]) {
+    db = owner;
+    const verdict = (await history(db, "OWNER")).puedeEliminar;
+    const deleted = await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"}).then(() => true, () => false);
+    assert.equal(verdict, deleted);
+  }
+  console.log("OK historial: cantidades y recientes de cotizaciones, ventas y trabajos, Taller y Veterinaria como cantidades, enlaces solo si el rol abre el módulo y veredicto idéntico al borrado");
+
+  // Helpers de presentación y ficha (sin render): conteos, línea de Taller y Veterinaria, cableado.
+  const {describeClientOtherHistory, formatClientHistoryCount} = await import("../src/domain/clientModel.mjs");
+  assert.equal(formatClientHistoryCount({cantidad: 0}), "Ninguna");
+  assert.equal(formatClientHistoryCount({cantidad: 3}), "3");
+  assert.equal(formatClientHistoryCount({cantidad: 50, limitado: true}), "50 o más");
+  assert.equal(describeClientOtherHistory([]), "");
+  assert.equal(describeClientOtherHistory([{cantidad: 2, singular: "vehículo", plural: "vehículos"}, {cantidad: 1, singular: "paciente veterinario", plural: "pacientes veterinarios"}]), "2 vehículos, 1 paciente veterinario");
+  assert.equal(describeClientOtherHistory([{cantidad: 50, limitado: true, singular: "cita veterinaria", plural: "citas veterinarias"}]), "50 o más citas veterinarias");
+
+  const detailDialog = fs.readFileSync("src/features/clients/ClientDetailDialog.jsx", "utf8");
+  assert.match(detailDialog, /obtenerHistorialCliente\(businessId, clienteId\)/);
+  for (const field of ["identificadorFiscalValor", "giro", "personaContacto", "notas", "email", "telefono", "comunaNombre", "regionNombre"]) assert.match(detailDialog, new RegExp(field), `la ficha muestra ${field}`);
+  assert.match(detailDialog, /pathname: "\/cotizaciones", state: \{openQuoteId: entry\.id\}/);
+  assert.match(detailDialog, /pathname: `\/ventas\/\$\{entry\.id\}`/);
+  assert.match(detailDialog, /pathname: "\/trabajos", state: \{openWorkId: entry\.id\}/);
+  assert.match(detailDialog, /Sin historial/);
+  assert.match(detailDialog, /no se puede eliminar, solo archivar/);
+  assert.match(detailDialog, /disabled=\{Boolean\(deleteBlockedReason\)\}/, "Eliminar queda deshabilitado con su motivo");
+  assert.match(detailDialog, /Verificando el historial/);
+  assert.doesNotMatch(detailDialog, /<Link[^>]*Taller/, "Taller y Veterinaria sin enlaces");
+  const managerSource = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
+  assert.match(managerSource, /<ClientDetailDialog/);
+  assert.match(managerSource, /className="client-name-link" onClick=\{\(\) => setDetailClient\(client\)\}/, "el nombre es un botón");
+  assert.equal((managerSource.match(/onClick=\{\(event\) => \{ if \(!isInteractiveTarget\(event\)\) setDetailClient\(client\); \}\}/g) || []).length, 2, "fila y tarjeta abren la ficha");
+  assert.doesNotMatch(managerSource, /aria-label=\{`Ver /, "sin icono de lupa en las filas");
+  assert.match(managerSource, /<MoreActionsMenu/);
+  assert.match(managerSource, /label: "Archivar cliente"/);
+  assert.match(managerSource, /label: "Reactivar cliente"/);
+  assert.match(managerSource, /label: "Eliminar permanentemente"/);
+  assert.match(managerSource, /canDelete \? \{label: "Eliminar permanentemente"/, "Eliminar solo para quien puede borrar");
+  assert.match(fs.readFileSync("functions/index.js", "utf8"), /exports\.obtenerHistorialCliente = onCall\(/);
+  console.log("OK ficha: todos los campos, historial con enlaces, Eliminar deshabilitado con motivo, fila/tarjeta/nombre abren la ficha y el menú ⋯ agrupa Archivar y Eliminar");
 }
 
 console.log("CLIENT_MODEL_SMOKE_OK");

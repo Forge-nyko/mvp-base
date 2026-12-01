@@ -45,6 +45,7 @@ const {
   reactivarClienteHandler,
 } = require("./clientPersistence");
 const {eliminarClienteHandler} = require("./clientDeletion");
+const {obtenerHistorialClienteHandler} = require("./clientHistory");
 const {
   actualizarVehiculoHandler,
   cambiarPropietarioVehiculoHandler,
@@ -2410,6 +2411,18 @@ exports.eliminarCliente = onCall(
   },
   async (request) =>
     eliminarClienteHandler(request, clientPersistenceDependencies)
+);
+
+// Solo lectura: no exige negocio verificado, igual que la lista de clientes.
+exports.obtenerHistorialCliente = onCall(
+  {
+    maxInstances: 20,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    timeoutSeconds: 30,
+  },
+  async (request) =>
+    obtenerHistorialClienteHandler(request, {...clientPersistenceDependencies, requireBusinessAccess})
 );
 
 const vehiclePersistenceDependencies = {

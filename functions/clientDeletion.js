@@ -75,6 +75,33 @@ const DEPENDENCIES = Object.freeze([
   },
 ]);
 
+// Una consulta por cada campo de cada dependencia. `selectFor(dependency)` elige los
+// campos que se leen (ninguno por omisión: solo importa que el documento exista).
+// La comparten eliminarCliente y obtenerHistorialCliente para que lo que la ficha
+// dice del historial coincida siempre con lo que el borrado rechaza.
+function buildDependencyQueries(businessRef, clienteId, selectFor = () => []) {
+  return DEPENDENCIES.map((dependency) => ({
+    dependency,
+    queries: dependency.fields.map((field) =>
+      businessRef.collection(dependency.collection)
+        .where(field, "==", clienteId)
+        .select(...selectFor(dependency))
+        .limit(DEPENDENCY_COUNT_LIMIT)
+    ),
+  }));
+}
+
+// Une los documentos de las consultas de una dependencia sin contar dos veces el
+// mismo (un documento puede traer el id en varios campos).
+function mergeDependencyDocs(snapshots) {
+  const byId = new Map();
+  snapshots.forEach((snapshot) => snapshot.docs.forEach((doc) => byId.set(doc.id, doc)));
+  return {
+    docs: [...byId.values()],
+    limitado: snapshots.some((snapshot) => snapshot.size >= DEPENDENCY_COUNT_LIMIT),
+  };
+}
+
 function isDeleteConfirmed(value) {
   return String(value ?? "").trim().toLowerCase() === DELETE_CONFIRMATION_WORD;
 }
@@ -107,15 +134,7 @@ async function eliminarClienteHandler(
 
   const {businessId, businessRef} = context;
   const clienteRef = businessRef.collection("clientes").doc(clienteId);
-  const dependencyQueries = DEPENDENCIES.map((dependency) => ({
-    dependency,
-    queries: dependency.fields.map((field) =>
-      businessRef.collection(dependency.collection)
-        .where(field, "==", clienteId)
-        .select()
-        .limit(DEPENDENCY_COUNT_LIMIT)
-    ),
-  }));
+  const dependencyQueries = buildDependencyQueries(businessRef, clienteId);
 
   return db.runTransaction(async (transaction) => {
     const [clientSnapshot, ...dependencySnapshots] = await Promise.all([
@@ -128,13 +147,12 @@ async function eliminarClienteHandler(
 
     const found = [];
     dependencyQueries.forEach(({dependency}, index) => {
-      const snapshots = dependencySnapshots[index];
-      const ids = new Set(snapshots.flatMap((snapshot) => snapshot.docs.map((doc) => doc.id)));
-      if (ids.size === 0) return;
+      const {docs, limitado} = mergeDependencyDocs(dependencySnapshots[index]);
+      if (docs.length === 0) return;
       found.push({
         coleccion: dependency.collection,
-        cantidad: ids.size,
-        limitado: snapshots.some((snapshot) => snapshot.size >= DEPENDENCY_COUNT_LIMIT),
+        cantidad: docs.length,
+        limitado,
         singular: dependency.singular,
         plural: dependency.plural,
       });
@@ -187,6 +205,9 @@ async function eliminarClienteHandler(
 module.exports = {
   DELETE_CONFIRMATION_WORD,
   DEPENDENCIES,
+  DEPENDENCY_COUNT_LIMIT,
+  buildDependencyQueries,
+  mergeDependencyDocs,
   eliminarClienteHandler,
   isDeleteConfirmed,
 };

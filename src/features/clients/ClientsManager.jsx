@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {useLocation, useNavigate} from "react-router-dom";
 import {
-  Archive,
   FilePlus2,
   Pencil,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
-  Trash2,
   UsersRound,
 } from "lucide-react";
 import ContactLinks from "../../components/contacts/ContactLinks";
@@ -16,6 +13,7 @@ import AppIcon from "../../components/ui/AppIcon";
 import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
 import ModuleHeader from "../../components/ui/ModuleHeader";
+import MoreActionsMenu from "../../components/ui/MoreActionsMenu";
 import Notice from "../../components/ui/Notice";
 import ResponsiveDialog from "../../components/ui/ResponsiveDialog";
 import {SkeletonCards, SkeletonRegion, SkeletonTable} from "../../components/ui/Skeleton";
@@ -37,6 +35,7 @@ import {
   listarClientes,
   reactivarCliente,
 } from "../../services/clientService";
+import ClientDetailDialog from "./ClientDetailDialog";
 import ClientFormDialog from "./ClientFormDialog";
 
 const MODULE = getRouteMeta("/clientes");
@@ -51,11 +50,27 @@ function locationSummary(client) {
     .join(", ") || "Sin ubicación";
 }
 
+// Clic en la fila o tarjeta: abre la ficha salvo que venga de un botón, enlace o campo interno.
+function isInteractiveTarget(event) {
+  return Boolean(event.target.closest?.("button, a, input, select, textarea, [role='menu'], [role='menuitem']"));
+}
+
+// Cotizar y Editar quedan a la vista; Archivar o Reactivar y Eliminar van en el menú "⋯" para no apretar la
+// columna. El contenedor detiene el clic para que no abra la ficha de la fila o tarjeta.
 function ClientActions({canDelete, canManage, canQuote, client, onArchive, onDelete, onEdit, onQuote, onReactivate}) {
+  const isActive = client.estado === "activo";
   const showQuote = canQuote && client.estado === "activo";
   if (!canManage && !showQuote) return <span className="client-readonly-label">Solo lectura</span>;
+  const menuActions = canManage
+    ? [
+      isActive
+        ? {label: "Archivar cliente", onSelect: () => onArchive(client)}
+        : {label: "Reactivar cliente", onSelect: () => onReactivate(client)},
+      canDelete ? {label: "Eliminar permanentemente", onSelect: () => onDelete(client)} : null,
+    ]
+    : [];
   return (
-    <div className="client-row-actions">
+    <div className="client-row-actions" onClick={(event) => event.stopPropagation()}>
       {showQuote && (
         <button
           type="button"
@@ -68,44 +83,23 @@ function ClientActions({canDelete, canManage, canQuote, client, onArchive, onDel
           Cotizar
         </button>
       )}
-      {!canManage ? null : client.estado === "activo" ? (
-        <>
-          <button
-            type="button"
-            onClick={() => onEdit(client)}
-            aria-label={`Editar a ${client.nombreRazonSocial}`}
-            title="Editar cliente"
-          >
-            <AppIcon icon={Pencil} size={17} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onArchive(client)}
-            aria-label={`Archivar a ${client.nombreRazonSocial}`}
-            title="Archivar cliente"
-          >
-            <AppIcon icon={Archive} size={17} />
-          </button>
-        </>
-      ) : (
+      {canManage && isActive && (
         <button
           type="button"
-          onClick={() => onReactivate(client)}
-          aria-label={`Reactivar a ${client.nombreRazonSocial}`}
-          title="Reactivar cliente"
+          onClick={() => onEdit(client)}
+          aria-label={`Editar a ${client.nombreRazonSocial}`}
+          title="Editar cliente"
         >
-          <AppIcon icon={RotateCcw} size={17} />
+          <AppIcon icon={Pencil} size={17} />
         </button>
       )}
-      {canManage && canDelete && (
-        <button
-          type="button"
-          onClick={() => onDelete(client)}
-          aria-label={`Eliminar permanentemente a ${client.nombreRazonSocial}`}
-          title="Eliminar permanentemente"
-        >
-          <AppIcon icon={Trash2} size={17} />
-        </button>
+      {canManage && (
+        <MoreActionsMenu
+          actions={menuActions}
+          iconOnly
+          label={`Más acciones de ${client.nombreRazonSocial}`}
+          menuLabel={`Acciones de ${client.nombreRazonSocial}`}
+        />
       )}
     </div>
   );
@@ -125,6 +119,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
   const [formState, setFormState] = useState({open: createRequested && WRITE_ROLES.has(role), client: null});
   const [confirmation, setConfirmation] = useState(null);
   const [changingStatus, setChangingStatus] = useState(false);
+  const [detailClient, setDetailClient] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
   const [deleteError, setDeleteError] = useState("");
@@ -401,10 +396,16 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
                 </thead>
                 <tbody>
                   {visibleClients.map((client) => (
-                    <tr key={client.clienteId}>
+                    <tr
+                      className="clients-table__row"
+                      key={client.clienteId}
+                      onClick={(event) => { if (!isInteractiveTarget(event)) setDetailClient(client); }}
+                    >
                       <td>
                         <strong className="clients-table__name">
-                          {client.nombreRazonSocial}
+                          <button type="button" className="client-name-link" onClick={() => setDetailClient(client)}>
+                            {client.nombreRazonSocial}
+                          </button>
                         </strong>
                         <span className="clients-table__secondary">
                           {client.tipoCliente === "persona" ? "Persona" : "Empresa"} · {client.identificadorFiscalValor || client.rut}
@@ -447,11 +448,17 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
 
             <div className="erp-card-list erp-mobile-only">
               {visibleClients.map((client) => (
-                <article className="erp-record-card client-card" key={client.clienteId}>
+                <article
+                  className="erp-record-card client-card client-card--clickable"
+                  key={client.clienteId}
+                  onClick={(event) => { if (!isInteractiveTarget(event)) setDetailClient(client); }}
+                >
                   <header className="erp-record-card__header">
                     <div>
                       <h3 className="erp-record-card__title">
-                        {client.nombreRazonSocial}
+                        <button type="button" className="client-name-link" onClick={() => setDetailClient(client)}>
+                          {client.nombreRazonSocial}
+                        </button>
                       </h3>
                       <span className="clients-table__secondary">
                         {client.tipoCliente === "persona" ? "Persona" : "Empresa"} · {client.identificadorFiscalValor || client.rut}
@@ -494,6 +501,21 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
           </>
         ) : null}
       </section>}
+
+      {detailClient && (
+        <ClientDetailDialog
+          businessId={businessId}
+          canDelete={canDelete}
+          canManage={canManage}
+          client={detailClient}
+          countryCode={countryCode}
+          onArchive={(item) => setConfirmation({client: item, action: "archive"})}
+          onClose={() => setDetailClient(null)}
+          onDelete={openDelete}
+          onEdit={openEdit}
+          onReactivate={(item) => setConfirmation({client: item, action: "reactivate"})}
+        />
+      )}
 
       <ClientFormDialog
         client={formState.client}

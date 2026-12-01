@@ -273,6 +273,40 @@ try {
   assert.equal(await exists(clientPath(isolated.clienteId)), false);
   console.log("OK multiempresa: documentos de otro negocio no bloquean ni se tocan");
 
+  // Historial de la ficha (obtenerHistorialCliente): coincide con lo que el borrado acepta y respeta el rol.
+  const historyOf = (caller, clienteId, targetBusiness = businessId) =>
+    call(caller, "obtenerHistorialCliente")({businessId: targetBusiness, clienteId});
+  const clean = await createClientDoc("Cliente Historial Limpio");
+  const cleanHistory = (await historyOf(owner, clean.clienteId)).data;
+  assert.equal(cleanHistory.puedeEliminar, true);
+  assert.equal(cleanHistory.total, 0);
+  assert.deepEqual(cleanHistory.otros, []);
+  const used = await createClientDoc("Cliente Historial Usado");
+  await Promise.all([
+    adminDb.doc(`negocios/${businessId}/cotizaciones/hq-${RUN_ID}`).set({negocioId: businessId, clienteId: used.clienteId, numero: "COT-H1", estado: "emitida", creadoEn: 2}),
+    adminDb.doc(`negocios/${businessId}/ventas/hv-${RUN_ID}`).set({negocioId: businessId, clienteSnapshot: {clienteId: used.clienteId}, numero: "VTA-H1", estado: "confirmada", creadoEn: 1}),
+    adminDb.doc(`negocios/${businessId}/trabajos/ht-${RUN_ID}`).set({negocioId: businessId, clienteId: used.clienteId, numero: "TRB-H1", titulo: "Trabajo", estado: "pendiente", creadoEn: 1}),
+    adminDb.doc(`negocios/${businessId}/vehiculos/hveh-${RUN_ID}`).set({negocioId: businessId, clienteId: used.clienteId}),
+  ]);
+  const usedHistory = (await historyOf(admin, used.clienteId)).data;
+  assert.equal(usedHistory.puedeEliminar, false);
+  assert.equal(usedHistory.cotizaciones.cantidad, 1);
+  assert.equal(usedHistory.cotizaciones.recientes[0].numero, "COT-H1");
+  assert.equal(usedHistory.ventas.cantidad, 1);
+  assert.equal(usedHistory.trabajos.cantidad, 1);
+  assert.deepEqual(usedHistory.otros.map((entry) => [entry.coleccion, entry.cantidad]), [["vehiculos", 1]]);
+  const salesView = (await historyOf(ventas, used.clienteId)).data;
+  assert.equal(salesView.cotizaciones.puedeAbrir, true);
+  assert.equal(salesView.trabajos.puedeAbrir, false);
+  assert.deepEqual(salesView.trabajos.recientes, []);
+  assert.equal(salesView.trabajos.cantidad, 1, "la cantidad cuenta aunque el rol no abra Trabajos");
+  await expectCallableError("historial: un usuario de otro negocio no lo consulta", () => historyOf(outsider, used.clienteId), ["permission-denied"]);
+  await expectCallableError("historial: cliente inexistente", () => historyOf(owner, `no-existe-${RUN_ID}`), ["not-found"]);
+  await expectCallableError("historial: id inválido", () => historyOf(owner, "../x"), ["invalid-argument"]);
+  await expectCallableError("el veredicto del historial coincide con el borrado", () => remove(owner, used.clienteId), ["failed-precondition"], /1 cotización, 1 venta, 1 trabajo, 1 vehículo/);
+  await remove(owner, clean.clienteId);
+  console.log("OK historial: veredicto igual al del borrado, cantidades por tipo y enlaces solo si el rol abre el módulo");
+
   // 6. Carrera: crear una cotización real mientras se elimina el cliente. Nunca puede quedar una cotización
   // apuntando a un cliente inexistente.
   const ROUNDS = 10;

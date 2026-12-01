@@ -230,8 +230,20 @@ físicamente registros referenciados ni se reescribe historia).
   quedar un documento apuntando a un cliente inexistente.
 - **Auditoría**: el módulo de Clientes no tiene registro de eventos y esta
   enmienda no agrega uno; la eliminación no deja constancia persistente.
-- **Interfaz**: botón «Eliminar permanentemente» en la fila de clientes activos
-  y archivados, visible solo para `OWNER` y `ADMIN`, junto a Archivar, con
-  diálogo que advierte que es permanente y pide escribir «permanente». Si el
-  servidor rechaza por historial, el diálogo muestra el motivo y explica que
-  solo se puede archivar.
+- **Interfaz**: «Eliminar permanentemente» está en el menú «⋯» de la fila (junto
+  a Archivar o Reactivar) de clientes activos y archivados, visible solo para
+  `OWNER` y `ADMIN`, con diálogo que advierte que es permanente y pide escribir
+  «permanente». Si el servidor rechaza por historial, el diálogo muestra el
+  motivo y explica que solo se puede archivar. En la fila quedan a la vista
+  Cotizar y Editar.
+- **Ficha del cliente**: se abre con el nombre (botón), con la fila o con la
+  tarjeta, en un diálogo con todos los datos del cliente y una sección
+  Historial. El historial lo entrega la Function de solo lectura
+  `obtenerHistorialCliente` (roles que leen clientes), con las mismas siete
+  colecciones que bloquean `eliminarCliente`, de modo que «se puede eliminar»
+  coincide con lo que el servidor acepta. Devuelve la cantidad de cotizaciones,
+  ventas y trabajos con sus cinco más recientes, que enlazan a cada uno solo si
+  el rol abre ese módulo, y Taller y Veterinaria como una línea de cantidades,
+  sin enlaces. Sin historial la ficha lo dice y ofrece eliminar; con historial
+  indica que solo se puede archivar y deja «Eliminar permanentemente»
+  deshabilitado con el motivo. No cambia Rules ni índices.
