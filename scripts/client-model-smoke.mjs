@@ -272,4 +272,132 @@ console.log("OK formulario: Empresa/Persona diferenciadas, formato vivo y sin da
 const clientsManagerSource = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
 assert.match(clientsManagerSource, /Propietario o Administrador pueden registrar el primer cliente/);
 assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer «OWNER o ADMIN» en textos visibles");
+// Eliminación permanente (SPEC 001, enmienda 2026-12-01): helpers de interfaz, cableado y handler con base falsa.
+{
+  const {CLIENT_DELETE_CONFIRMATION_WORD, canDeleteClients, isClientDeleteConfirmed} = await import("../src/domain/clientModel.mjs");
+  assert.equal(CLIENT_DELETE_CONFIRMATION_WORD, "permanente");
+  assert.deepEqual(["OWNER", "ADMIN", "VENTAS", "MEMBER", "", undefined].map(canDeleteClients), [true, true, false, false, false, false]);
+  assert.equal(canDeleteClients("admin"), true);
+  assert.equal(isClientDeleteConfirmed(" Permanente "), true);
+  assert.equal(isClientDeleteConfirmed("borrar"), false);
+  assert.equal(isClientDeleteConfirmed(""), false);
+
+  const clientsManagerDelete = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
+  assert.match(clientsManagerDelete, /const canDelete = canDeleteClients\(role\)/);
+  assert.match(clientsManagerDelete, /\{canManage && canDelete && \(/);
+  assert.match(clientsManagerDelete, /eliminarCliente\(businessId, deleteTarget\.clienteId, deleteConfirmation\)/);
+  assert.match(clientsManagerDelete, /Esta acción es permanente y no se puede deshacer/);
+  assert.match(clientsManagerDelete, /Si lo tiene, solo se puede archivar/);
+  assert.match(clientsManagerDelete, /onArchive=\{\(item\) => setConfirmation\(\{client: item, action: "archive"\}\)\}/, "archivar se mantiene igual");
+  const clientServiceSource = fs.readFileSync("src/services/clientService.js", "utf8");
+  assert.match(clientServiceSource, /httpsCallable\(functions, "eliminarCliente"\)/);
+  const indexSource = fs.readFileSync("functions/index.js", "utf8");
+  assert.match(indexSource, /exports\.eliminarCliente = onCall\(/);
+  assert.match(indexSource, /eliminarClienteHandler\(request, clientPersistenceDependencies\)/);
+  assert.match(fs.readFileSync("firestore.rules", "utf8"), /match \/clientes\/\{clienteId\} \{[^}]*allow create, update, delete: if false;/s, "las reglas siguen sin permitir escrituras de clientes");
+
+  const {DEPENDENCIES, eliminarClienteHandler} = require("../functions/clientDeletion.js");
+  const {adaptStoredFiscalIdentifier, getFiscalReservationKey} = require("../functions/fiscalIdentifier.js");
+  assert.deepEqual(DEPENDENCIES.map((entry) => entry.collection), ["cotizaciones", "ventas", "trabajos", "vehiculos", "ordenesTrabajo", "pacientesVeterinarios", "citasVeterinarias"]);
+
+  class HttpsError extends Error { constructor(code, message, details) { super(message); this.code = code; this.details = details; } }
+  const pick = (object, path) => path.split(".").reduce((value, key) => (value == null ? undefined : value[key]), object);
+  class FakeDb {
+    constructor() { this.docs = new Map(); }
+    seed(path, value) { this.docs.set(path, value); }
+    snapshot(path) { const value = this.docs.get(path); return {id: path.split("/").at(-1), exists: value !== undefined, data: () => value, ref: {path}}; }
+    runTransaction(work) {
+      const deletes = [];
+      const transaction = {
+        get: async (target) => {
+          if (target.filters) {
+            const docs = [...this.docs.entries()]
+              .filter(([path]) => path.startsWith(`${target.path}/`) && !path.slice(target.path.length + 1).includes("/"))
+              .filter(([, value]) => target.filters.every(([field, expected]) => pick(value, field) === expected))
+              .slice(0, target.max).map(([path]) => this.snapshot(path));
+            return {docs, size: docs.length};
+          }
+          return this.snapshot(target.path);
+        },
+        delete: (ref) => { deletes.push(ref.path); },
+      };
+      return work(transaction).then((result) => { deletes.forEach((path) => this.docs.delete(path)); return result; });
+    }
+  }
+  const collectionOf = (path) => ({
+    path,
+    filters: [],
+    max: Infinity,
+    doc: (id) => ({path: `${path}/${id}`, id}),
+    where(field, operator, value) { assert.equal(operator, "=="); return {...this, filters: [...this.filters, [field, value]], select() { return this; }, limit(count) { return {...this, max: count, select() { return this; }}; }}; },
+  });
+  const businessId = "negocio-a";
+  const businessRef = {collection: (name) => collectionOf(`negocios/${businessId}/${name}`)};
+  const access = (role) => async (request, deps, {roles}) => {
+    if (!roles.includes(role)) throw new deps.HttpsError("permission-denied", "Rol sin permiso.");
+    return {businessId, businessRef, uid: "u1", businessSnapshot: {data: () => ({paisCodigo: "CL"})}};
+  };
+  const storedClient = {clienteId: "c1", negocioId: businessId, rut: "12.345.678-5", paisCodigo: "CL", estado: "activo", nombreRazonSocial: "Cliente"};
+  const fiscal = adaptStoredFiscalIdentifier(storedClient, "CL");
+  const reservationPath = `negocios/${businessId}/clientRutKeys/${getFiscalReservationKey(fiscal.paisCodigo, fiscal.identificadorFiscalNormalizado)}`;
+  const fresh = () => {
+    const db = new FakeDb();
+    db.seed(`negocios/${businessId}/clientes/c1`, {...storedClient});
+    db.seed(reservationPath, {clienteId: "c1", negocioId: businessId, identificadorFiscalNormalizado: fiscal.identificadorFiscalNormalizado, estadoCliente: "activo"});
+    return db;
+  };
+  const run = (db, role, data) => eliminarClienteHandler({data}, {db, HttpsError, requireBusinessAccess: access(role)});
+  const rejects = (promise, code, pattern) => assert.rejects(promise, (error) => error.code === code && (!pattern || pattern.test(error.message)));
+
+  let db = fresh();
+  assert.deepEqual(await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"}), {clienteId: "c1", reservaLiberada: true});
+  assert.equal(db.docs.has(`negocios/${businessId}/clientes/c1`), false);
+  assert.equal(db.docs.has(reservationPath), false, "el RUT queda libre");
+  db = fresh(); db.docs.get(`negocios/${businessId}/clientes/c1`).estado = "archivado";
+  await run(db, "ADMIN", {clienteId: "c1", confirmacion: " Permanente "});
+  assert.equal(db.docs.has(`negocios/${businessId}/clientes/c1`), false);
+
+  db = fresh();
+  await rejects(run(db, "VENTAS", {clienteId: "c1", confirmacion: "permanente"}), "permission-denied");
+  await rejects(run(db, "OWNER", {clienteId: "c1", confirmacion: ""}), "invalid-argument", /permanente/);
+  await rejects(run(db, "OWNER", {clienteId: "../x", confirmacion: "permanente"}), "invalid-argument");
+  await rejects(run(db, "OWNER", {clienteId: "no-existe", confirmacion: "permanente"}), "not-found");
+  db.seed(`negocios/${businessId}/clientes/c2`, {...storedClient, clienteId: "c2", negocioId: "otro"});
+  await rejects(run(db, "OWNER", {clienteId: "c2", confirmacion: "permanente"}), "permission-denied");
+  assert.ok(db.docs.has(`negocios/${businessId}/clientes/c1`) && db.docs.has(reservationPath), "los rechazos no borran nada");
+
+  const blocking = [
+    ["cotizaciones/q1", {clienteId: "c1"}, /1 cotización\b/],
+    ["cotizaciones/q2", {cliente: {clienteId: "c1"}}, /1 cotización\b/],
+    ["cotizaciones/q3", {clientId: "c1"}, /1 cotización\b/],
+    ["cotizaciones/q4", {cliente: {clientId: "c1"}}, /1 cotización\b/],
+    ["ventas/v1", {clienteId: "c1"}, /1 venta\b/],
+    ["ventas/v2", {clienteSnapshot: {clienteId: "c1"}}, /1 venta\b/],
+    ["trabajos/t1", {clienteId: "c1"}, /1 trabajo\b/],
+    ["trabajos/t2", {clienteSnapshot: {clienteId: "c1"}}, /1 trabajo\b/],
+    ["vehiculos/ve1", {clienteId: "c1"}, /1 vehículo\b/],
+    ["ordenesTrabajo/ot1", {clienteId: "c1"}, /1 orden de trabajo\b/],
+    ["pacientesVeterinarios/p1", {tutorClienteId: "c1"}, /1 paciente veterinario\b/],
+    ["citasVeterinarias/ci1", {tutorClienteId: "c1"}, /1 cita veterinaria\b/],
+  ];
+  for (const [path, data, pattern] of blocking) {
+    db = fresh(); db.seed(`negocios/${businessId}/${path}`, {negocioId: businessId, ...data});
+    const error = await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"}).catch((failure) => failure);
+    assert.equal(error.code, "failed-precondition", path);
+    assert.match(error.message, pattern, path);
+    assert.match(error.message, /Solo se puede archivar/);
+    assert.ok(error.details.dependencias.length === 1);
+    assert.ok(db.docs.has(`negocios/${businessId}/clientes/c1`) && db.docs.has(reservationPath), `${path}: no se borra nada`);
+  }
+  db = fresh();
+  db.seed(`negocios/${businessId}/cotizaciones/qa`, {clienteId: "c1", cliente: {clienteId: "c1"}});
+  db.seed(`negocios/${businessId}/cotizaciones/qb`, {clienteId: "c1"});
+  db.seed(`negocios/${businessId}/ventas/va`, {clienteId: "c1"});
+  await rejects(run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"}), "failed-precondition", /2 cotizaciones, 1 venta\./);
+  db = fresh(); db.seed("negocios/negocio-b/ventas/va", {clienteId: "c1"});
+  await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"});
+  assert.equal(db.docs.has(`negocios/${businessId}/clientes/c1`), false, "un documento de otro negocio no bloquea");
+  console.log("OK eliminación: solo OWNER/ADMIN, palabra «permanente», bloqueo por historial en 7 colecciones, libera el RUT y no toca otros negocios");
+}
+
 console.log("CLIENT_MODEL_SMOKE_OK");

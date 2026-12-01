@@ -8,6 +8,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Trash2,
   UsersRound,
 } from "lucide-react";
 import ContactLinks from "../../components/contacts/ContactLinks";
@@ -20,12 +21,18 @@ import ResponsiveDialog from "../../components/ui/ResponsiveDialog";
 import {SkeletonCards, SkeletonRegion, SkeletonTable} from "../../components/ui/Skeleton";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {getRouteMeta} from "../../app/navigation";
-import { matchesClientSearch } from "../../domain/clientModel.mjs";
+import {
+  CLIENT_DELETE_CONFIRMATION_WORD,
+  canDeleteClients,
+  isClientDeleteConfirmed,
+  matchesClientSearch,
+} from "../../domain/clientModel.mjs";
 import {getClientFiscalListLabel} from "../../domain/countryFormCopy.mjs";
 import {
   actualizarCliente,
   archivarCliente,
   crearCliente,
+  eliminarCliente,
   getClientErrorMessage,
   listarClientes,
   reactivarCliente,
@@ -44,7 +51,7 @@ function locationSummary(client) {
     .join(", ") || "Sin ubicación";
 }
 
-function ClientActions({canManage, canQuote, client, onArchive, onEdit, onQuote, onReactivate}) {
+function ClientActions({canDelete, canManage, canQuote, client, onArchive, onDelete, onEdit, onQuote, onReactivate}) {
   const showQuote = canQuote && client.estado === "activo";
   if (!canManage && !showQuote) return <span className="client-readonly-label">Solo lectura</span>;
   return (
@@ -90,6 +97,16 @@ function ClientActions({canManage, canQuote, client, onArchive, onEdit, onQuote,
           <AppIcon icon={RotateCcw} size={17} />
         </button>
       )}
+      {canManage && canDelete && (
+        <button
+          type="button"
+          onClick={() => onDelete(client)}
+          aria-label={`Eliminar permanentemente a ${client.nombreRazonSocial}`}
+          title="Eliminar permanentemente"
+        >
+          <AppIcon icon={Trash2} size={17} />
+        </button>
+      )}
     </div>
   );
 }
@@ -108,8 +125,13 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
   const [formState, setFormState] = useState({open: createRequested && WRITE_ROLES.has(role), client: null});
   const [confirmation, setConfirmation] = useState(null);
   const [changingStatus, setChangingStatus] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const canRead = READ_ROLES.has(role);
   const canManage = WRITE_ROLES.has(role);
+  const canDelete = canDeleteClients(role);
   // Clientes Persona y Empresa conviven en la lista: Bolivia dice "CI o NIT", Chile y el resto como siempre.
   const fiscalLabel = getClientFiscalListLabel(countryCode);
 
@@ -206,6 +228,39 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
       setConfirmation(null);
     } finally {
       setChangingStatus(false);
+    }
+  };
+
+  const openDelete = (client) => {
+    setFeedback("");
+    setFeedbackIsError(false);
+    setDeleteConfirmation("");
+    setDeleteError("");
+    setDeleteTarget(client);
+  };
+
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteTarget(null);
+    setDeleteConfirmation("");
+    setDeleteError("");
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting || !isClientDeleteConfirmed(deleteConfirmation)) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await eliminarCliente(businessId, deleteTarget.clienteId, deleteConfirmation);
+      setFeedback(`Cliente eliminado permanentemente. Su ${fiscalLabel} quedó libre.`);
+      setFeedbackIsError(false);
+      setDeleteTarget(null);
+      setDeleteConfirmation("");
+      await loadClients();
+    } catch (error) {
+      setDeleteError(getClientErrorMessage(error));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -373,10 +428,12 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
                       </td>
                       <td className="clients-actions-column">
                         <ClientActions
+                          canDelete={canDelete}
                           canManage={canManage}
                           canQuote={canCreateQuotes}
                           client={client}
                           onArchive={(item) => setConfirmation({client: item, action: "archive"})}
+                          onDelete={openDelete}
                           onEdit={openEdit}
                           onQuote={openQuote}
                           onReactivate={(item) => setConfirmation({client: item, action: "reactivate"})}
@@ -421,10 +478,12 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
                     <div><dt>Ubicación</dt><dd>{locationSummary(client)}</dd></div>
                   </dl>
                   <ClientActions
+                    canDelete={canDelete}
                     canManage={canManage}
                     canQuote={canCreateQuotes}
                     client={client}
                     onArchive={(item) => setConfirmation({client: item, action: "archive"})}
+                    onDelete={openDelete}
                     onEdit={openEdit}
                     onQuote={openQuote}
                     onReactivate={(item) => setConfirmation({client: item, action: "reactivate"})}
@@ -484,6 +543,63 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
         <p className="client-confirmation-copy">
           {confirmation?.client.nombreRazonSocial}
         </p>
+      </ResponsiveDialog>
+
+      <ResponsiveDialog
+        description={deleteTarget ? `Vas a eliminar a ${deleteTarget.nombreRazonSocial}.` : ""}
+        eyebrow="Clientes"
+        footer={(
+          <>
+            <Button type="button" variant="secondary" disabled={deleting} onClick={closeDelete}>Cancelar</Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={deleting}
+              disabled={!isClientDeleteConfirmed(deleteConfirmation)}
+              onClick={confirmDelete}
+            >
+              {deleting ? "Eliminando..." : "Eliminar permanentemente"}
+            </Button>
+          </>
+        )}
+        onClose={closeDelete}
+        open={Boolean(deleteTarget)}
+        size="small"
+        title="Eliminar cliente"
+      >
+        <div className="provider-delete">
+          <p className="provider-delete__warning">Esta acción es permanente y no se puede deshacer. Se perderán:</p>
+          <ul className="provider-delete__list">
+            <li>el registro del cliente,</li>
+            <li>{`su ${fiscalLabel}, que quedará libre para registrarse de nuevo.`}</li>
+          </ul>
+          <p className="provider-delete__note">
+            Solo se puede eliminar un cliente sin historial (cotizaciones, ventas, trabajos, vehículos, órdenes de trabajo ni pacientes veterinarios).
+            Si lo tiene, solo se puede archivar.
+          </p>
+          <label className="erp-field provider-delete__field">
+            <span>Para confirmar, escribe <strong>{CLIENT_DELETE_CONFIRMATION_WORD}</strong></span>
+            <input
+              className="erp-control"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={deleteConfirmation}
+              disabled={deleting}
+              onChange={(event) => setDeleteConfirmation(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  confirmDelete();
+                }
+              }}
+            />
+          </label>
+          {deleteError && (
+            <div className="client-message client-message--error" role="alert">{deleteError}</div>
+          )}
+        </div>
       </ResponsiveDialog>
     </section>
   );

@@ -185,3 +185,53 @@ El alcance funcional de Clientes y su integración con Cotizaciones está implem
 - cerrar la política formal de RUT indicada arriba;
 - completar la revisión manual responsive y de accesibilidad;
 - ejecutar la validación manual de roles adicionales cuando forme parte del protocolo de aceptación.
+
+# Enmienda 2026-12-01: eliminación permanente de clientes sin historial
+
+Motivo: poder quitar clientes creados por error o duplicados que nunca se
+usaron, sin dejar basura en el listado ni un RUT reservado para siempre.
+Archivar sigue disponible y es la vía para clientes con historial. Esta
+enmienda reemplaza únicamente los puntos que se indican; el resto de la SPEC y
+sus invariantes siguen vigentes (AGENTS.md y SPEC 016: no se eliminan
+físicamente registros referenciados ni se reescribe historia).
+
+- **Reemplaza** «No existe eliminación física de clientes» (sección Modelo
+  Firestore). Ahora existe una única vía de eliminación física, la Function
+  `eliminarCliente`, y solo para un cliente sin historial. Las Rules siguen sin
+  permitir escrituras de clientes desde el SDK cliente (`delete` directo
+  denegado) y no cambian los índices (consultas de igualdad sobre un campo).
+- **Roles**: eliminan permanentemente solo `OWNER` y `ADMIN`
+  (`BUSINESS_MANAGEMENT_ROLES`). Crear, editar, archivar y reactivar siguen con
+  los roles vigentes de escritura de clientes. El rol se valida en el
+  servidor; la interfaz solo oculta el botón.
+- **`eliminarCliente`**: exige membresía activa de `OWNER`/`ADMIN` y que el
+  usuario escriba la palabra «permanente» (validada también en el backend).
+  Una sola transacción lee el cliente, su reserva fiscal y las dependencias, y
+  si no hay ninguna borra el cliente y libera la reserva en `clientRutKeys`.
+  El RUT queda libre para volver a registrarse. Responde
+  `{clienteId, reservaLiberada}`. Funciona con clientes activos y archivados.
+- **Cliente con historial** (se busca por el id directo y por el id dentro de
+  la copia histórica, porque los documentos antiguos pueden traer solo uno):
+  `cotizaciones` (`clienteId`, `cliente.clienteId` y los legacy `clientId` y
+  `cliente.clientId`), `ventas` y `trabajos` (`clienteId`,
+  `clienteSnapshot.clienteId`), `vehiculos` y `ordenesTrabajo` (`clienteId`,
+  Taller), `pacientesVeterinarios` y `citasVeterinarias` (`tutorClienteId`,
+  Veterinaria). Cualquier estado cuenta (también borradores y anulados). Si
+  hay alguna, la Function responde `failed-precondition` con la cantidad por
+  tipo («…tiene historial: 2 cotizaciones, 1 venta. Solo se puede archivar.») y
+  no borra nada. Las atenciones veterinarias no guardan el cliente (llegan por
+  el paciente) y las cotizaciones y clientes legacy de `usuarios/{uid}/` no
+  pertenecen a este modelo.
+- **Carrera**: las Functions que crean cotizaciones, ventas, trabajos,
+  vehículos, órdenes de trabajo y pacientes leen el documento del cliente
+  dentro de su propia transacción, de modo que Firestore serializa esas
+  operaciones con el borrado: o gana la creación y el borrado se rechaza, o
+  gana el borrado y la creación falla porque el cliente ya no existe. No puede
+  quedar un documento apuntando a un cliente inexistente.
+- **Auditoría**: el módulo de Clientes no tiene registro de eventos y esta
+  enmienda no agrega uno; la eliminación no deja constancia persistente.
+- **Interfaz**: botón «Eliminar permanentemente» en la fila de clientes activos
+  y archivados, visible solo para `OWNER` y `ADMIN`, junto a Archivar, con
+  diálogo que advierte que es permanente y pide escribir «permanente». Si el
+  servidor rechaza por historial, el diálogo muestra el motivo y explica que
+  solo se puede archivar.

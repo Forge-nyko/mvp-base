@@ -22,6 +22,19 @@ export {formatChileanRut, isValidChileanRut, normalizeChileanRut};
 export const CLIENT_TYPES = Object.freeze(["persona", "empresa"]);
 export const CLIENT_STATUSES = Object.freeze(["activo", "archivado"]);
 
+// Eliminación permanente (SPEC 001, enmienda 2026-12-01): solo OWNER y ADMIN, y solo un cliente sin historial.
+// Esto solo orienta la interfaz: la autoridad real es la Function eliminarCliente.
+export const CLIENT_DELETE_CONFIRMATION_WORD = "permanente";
+const CLIENT_DELETE_ROLES = new Set(["OWNER", "ADMIN"]);
+
+export function canDeleteClients(role) {
+  return CLIENT_DELETE_ROLES.has(String(role || "").toUpperCase());
+}
+
+export function isClientDeleteConfirmed(value) {
+  return String(value ?? "").trim().toLowerCase() === CLIENT_DELETE_CONFIRMATION_WORD;
+}
+
 const CLIENT_TYPE_SET = new Set(CLIENT_TYPES);
 const CLIENT_STATUS_SET = new Set(CLIENT_STATUSES);
 const CLIENT_TEXT_FIELDS = Object.freeze({

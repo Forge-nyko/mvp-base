@@ -76,6 +76,7 @@
     "test:quote-integrated": "firebase emulators:exec --only auth,firestore,functions \"node scripts/quote-integrated-local.mjs\"",
     "test:quote-delete-draft": "firebase emulators:exec --only auth,firestore,functions \"node scripts/quote-delete-draft-integrated-local.mjs\"",
     "test:clients-model": "node scripts/client-model-smoke.mjs",
+    "test:clients-delete-integrated": "firebase emulators:exec --only auth,firestore,functions \"node scripts/client-delete-integrated-local.mjs\"",
     "test:clients-integrated": "firebase emulators:exec --only auth,firestore,functions \"node scripts/clients-integrated-local.mjs\"",
     "test:vehicles-model": "node scripts/vehicle-model-smoke.mjs",
     "test:vehicles-ui": "node scripts/vehicle-ui-smoke.mjs",

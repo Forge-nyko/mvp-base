@@ -44,6 +44,7 @@ const {
   crearClienteHandler,
   reactivarClienteHandler,
 } = require("./clientPersistence");
+const {eliminarClienteHandler} = require("./clientDeletion");
 const {
   actualizarVehiculoHandler,
   cambiarPropietarioVehiculoHandler,
@@ -2398,6 +2399,17 @@ exports.reactivarCliente = onCall(
   },
   async (request) =>
     reactivarClienteHandler(request, clientPersistenceDependencies)
+);
+
+exports.eliminarCliente = onCall(
+  {
+    maxInstances: 20,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    timeoutSeconds: 30,
+  },
+  async (request) =>
+    eliminarClienteHandler(request, clientPersistenceDependencies)
 );
 
 const vehiclePersistenceDependencies = {

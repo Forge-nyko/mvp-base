@@ -2,8 +2,10 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { assertClientWriteAllowed } from "../config/firebaseEnvironment.mjs";
 import {
+  CLIENT_DELETE_CONFIRMATION_WORD,
   adaptStoredClient,
   buildClientMutationPayload,
+  isClientDeleteConfirmed,
 } from "../domain/clientModel.mjs";
 import { db, getFirebaseFunctions } from "../firebase/firebaseConfig";
 import { clientsCollectionPath } from "../firebase/firestorePaths";
@@ -103,6 +105,22 @@ export async function archivarCliente(businessId, clienteId) {
   const response = await callable({
     businessId: requireBusinessId(businessId),
     clienteId: requireClienteId(clienteId),
+  });
+  return response.data;
+}
+
+// Eliminación permanente: la palabra de confirmación se valida aquí y otra vez en la Function,
+// que además rechaza si el cliente tiene historial (cotizaciones, ventas, trabajos, Taller o Veterinaria).
+export async function eliminarCliente(businessId, clienteId, confirmacion) {
+  assertClientWriteAllowed("eliminar clientes");
+  if (!isClientDeleteConfirmed(confirmacion)) {
+    throw new Error(`Escribe «${CLIENT_DELETE_CONFIRMATION_WORD}» para confirmar la eliminación.`);
+  }
+  const callable = httpsCallable(functions, "eliminarCliente");
+  const response = await callable({
+    businessId: requireBusinessId(businessId),
+    clienteId: requireClienteId(clienteId),
+    confirmacion,
   });
   return response.data;
 }
