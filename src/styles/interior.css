@@ -5036,13 +5036,12 @@
   outline-offset: var(--focus-offset);
 }
 
-.clients-table__row,
-.client-card--clickable {
-  cursor: pointer;
-}
-
-.clients-table__row:hover {
-  background: var(--color-surface-hover);
+/* Estado como insignia junto al título de la ficha. */
+.client-detail__title {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .client-detail__section {

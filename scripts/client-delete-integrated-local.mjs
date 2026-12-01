@@ -215,10 +215,10 @@ try {
     {label: "venta solo con clienteSnapshot", seed: (id) => [[`ventas/v-snap-${id}`, {negocioId: businessId, clienteSnapshot: {clienteId: id}}]], message: /1 venta\b/},
     {label: "trabajo por clienteId", seed: (id) => [[`trabajos/t-direct-${id}`, {negocioId: businessId, clienteId: id}]], message: /1 trabajo\b/},
     {label: "trabajo solo con clienteSnapshot", seed: (id) => [[`trabajos/t-snap-${id}`, {negocioId: businessId, clienteSnapshot: {clienteId: id}}]], message: /1 trabajo\b/},
-    {label: "vehículo de Taller", seed: (id) => [[`vehiculos/veh-${id}`, {negocioId: businessId, clienteId: id}]], message: /1 vehículo\b/},
-    {label: "orden de trabajo de Taller", seed: (id) => [[`ordenesTrabajo/ot-${id}`, {negocioId: businessId, clienteId: id}]], message: /1 orden de trabajo\b/},
-    {label: "paciente veterinario (tutor)", seed: (id) => [[`pacientesVeterinarios/pac-${id}`, {negocioId: businessId, tutorClienteId: id}]], message: /1 paciente veterinario\b/},
-    {label: "cita veterinaria (tutor)", seed: (id) => [[`citasVeterinarias/cita-${id}`, {negocioId: businessId, tutorClienteId: id}]], message: /1 cita veterinaria\b/},
+    {label: "vehículo de Taller", seed: (id) => [[`vehiculos/veh-${id}`, {negocioId: businessId, clienteId: id}]], message: /1 otro registro\b/},
+    {label: "orden de trabajo de Taller", seed: (id) => [[`ordenesTrabajo/ot-${id}`, {negocioId: businessId, clienteId: id}]], message: /1 otro registro\b/},
+    {label: "paciente veterinario (tutor)", seed: (id) => [[`pacientesVeterinarios/pac-${id}`, {negocioId: businessId, tutorClienteId: id}]], message: /1 otro registro\b/},
+    {label: "cita veterinaria (tutor)", seed: (id) => [[`citasVeterinarias/cita-${id}`, {negocioId: businessId, tutorClienteId: id}]], message: /1 otro registro\b/},
     {
       label: "varias cotizaciones (sin duplicar un documento con varios campos)",
       seed: (id) => [

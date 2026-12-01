@@ -50,13 +50,8 @@ function locationSummary(client) {
     .join(", ") || "Sin ubicación";
 }
 
-// Clic en la fila o tarjeta: abre la ficha salvo que venga de un botón, enlace o campo interno.
-function isInteractiveTarget(event) {
-  return Boolean(event.target.closest?.("button, a, input, select, textarea, [role='menu'], [role='menuitem']"));
-}
-
 // Cotizar y Editar quedan a la vista; Archivar o Reactivar y Eliminar van en el menú "⋯" para no apretar la
-// columna. El contenedor detiene el clic para que no abra la ficha de la fila o tarjeta.
+// columna.
 function ClientActions({canDelete, canManage, canQuote, client, onArchive, onDelete, onEdit, onQuote, onReactivate}) {
   const isActive = client.estado === "activo";
   const showQuote = canQuote && client.estado === "activo";
@@ -396,11 +391,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
                 </thead>
                 <tbody>
                   {visibleClients.map((client) => (
-                    <tr
-                      className="clients-table__row"
-                      key={client.clienteId}
-                      onClick={(event) => { if (!isInteractiveTarget(event)) setDetailClient(client); }}
-                    >
+                    <tr key={client.clienteId}>
                       <td>
                         <strong className="clients-table__name">
                           <button type="button" className="client-name-link" onClick={() => setDetailClient(client)}>
@@ -448,11 +439,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
 
             <div className="erp-card-list erp-mobile-only">
               {visibleClients.map((client) => (
-                <article
-                  className="erp-record-card client-card client-card--clickable"
-                  key={client.clienteId}
-                  onClick={(event) => { if (!isInteractiveTarget(event)) setDetailClient(client); }}
-                >
+                <article className="erp-record-card client-card" key={client.clienteId}>
                   <header className="erp-record-card__header">
                     <div>
                       <h3 className="erp-record-card__title">
@@ -596,7 +583,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
             <li>{`su ${fiscalLabel}, que quedará libre para registrarse de nuevo.`}</li>
           </ul>
           <p className="provider-delete__note">
-            Solo se puede eliminar un cliente sin historial (cotizaciones, ventas, trabajos, vehículos, órdenes de trabajo ni pacientes veterinarios).
+            Solo se puede eliminar un cliente que aún no se ha usado en ningún documento ni registro.
             Si lo tiene, solo se puede archivar.
           </p>
           <label className="erp-field provider-delete__field">

@@ -27,6 +27,8 @@ const DELETE_CONFIRMATION_WORD = "permanente";
 // Tope de documentos contados por consulta; solo afecta al mensaje de rechazo.
 const DEPENDENCY_COUNT_LIMIT = 50;
 
+// Los registros de módulos que dependen del rubro (vehículos, órdenes de trabajo, pacientes y citas) llevan una
+// etiqueta genérica ("otro registro"): ni los mensajes ni la ficha nombran el módulo.
 // Cada dependencia se busca por el id directo y por el id dentro de la copia
 // histórica, porque los documentos antiguos pueden traer solo uno de los dos.
 // Los campos clientId y cliente.clientId son legacy de cotizaciones.
@@ -52,26 +54,26 @@ const DEPENDENCIES = Object.freeze([
   {
     collection: "vehiculos",
     fields: ["clienteId"],
-    singular: "vehículo",
-    plural: "vehículos",
+    singular: "otro registro",
+    plural: "otros registros",
   },
   {
     collection: "ordenesTrabajo",
     fields: ["clienteId"],
-    singular: "orden de trabajo",
-    plural: "órdenes de trabajo",
+    singular: "otro registro",
+    plural: "otros registros",
   },
   {
     collection: "pacientesVeterinarios",
     fields: ["tutorClienteId"],
-    singular: "paciente veterinario",
-    plural: "pacientes veterinarios",
+    singular: "otro registro",
+    plural: "otros registros",
   },
   {
     collection: "citasVeterinarias",
     fields: ["tutorClienteId"],
-    singular: "cita veterinaria",
-    plural: "citas veterinarias",
+    singular: "otro registro",
+    plural: "otros registros",
   },
 ]);
 
@@ -107,7 +109,15 @@ function isDeleteConfirmed(value) {
 }
 
 function buildBlockedMessage(found) {
-  const parts = found.map(({cantidad, limitado, singular, plural}) => {
+  // Las dependencias con la misma etiqueta (los "otros registros") se suman en una sola parte.
+  const grouped = new Map();
+  found.forEach(({cantidad, limitado, singular, plural}) => {
+    const current = grouped.get(plural) || {cantidad: 0, limitado: false, singular, plural};
+    current.cantidad += cantidad;
+    current.limitado = current.limitado || Boolean(limitado);
+    grouped.set(plural, current);
+  });
+  const parts = [...grouped.values()].map(({cantidad, limitado, singular, plural}) => {
     if (limitado) return `${cantidad} o más ${plural}`;
     return `${cantidad} ${cantidad === 1 ? singular : plural}`;
   });

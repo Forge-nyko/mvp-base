@@ -5,7 +5,7 @@ import Button from "../../components/ui/Button";
 import LoadingState from "../../components/ui/LoadingState";
 import ResponsiveDialog from "../../components/ui/ResponsiveDialog";
 import StatusBadge from "../../components/ui/StatusBadge";
-import {describeClientOtherHistory, formatClientHistoryCount} from "../../domain/clientModel.mjs";
+import {CLIENT_OTHER_HISTORY_LABEL, describeClientOtherHistory, formatClientHistoryCount, joinClientHistoryTypes, listClientHistoryTypes} from "../../domain/clientModel.mjs";
 import {getClientFiscalListLabel} from "../../domain/countryFormCopy.mjs";
 import {getClientErrorMessage, obtenerHistorialCliente} from "../../services/clientService";
 
@@ -47,7 +47,7 @@ function ClientHistory({history, state, onRetry, canDelete}) {
   if (history.puedeEliminar) {
     return (
       <p className="client-detail__history-note client-detail__history-note--free">
-        Sin historial: este cliente aún no aparece en ninguna cotización, venta, trabajo ni en Taller o Veterinaria.
+        Sin historial: este cliente aún no se ha usado en ningún documento ni registro.
         {canDelete
           ? " Se puede eliminar permanentemente."
           : " Se puede eliminar permanentemente (solo Propietario o Administrador)."}
@@ -55,11 +55,12 @@ function ClientHistory({history, state, onRetry, canDelete}) {
     );
   }
   const otherLine = describeClientOtherHistory(history.otros);
+  const types = listClientHistoryTypes(history);
   return (
     <>
       <dl className="client-detail__history">
-        {HISTORY_GROUPS.map(({key, label, linkTo}) => {
-          const group = history[key] || {cantidad: 0, recientes: []};
+        {HISTORY_GROUPS.filter(({key}) => Number(history[key]?.cantidad) > 0).map(({key, label, linkTo}) => {
+          const group = history[key];
           const recents = Array.isArray(group.recientes) ? group.recientes : [];
           return (
             <div key={key}>
@@ -82,13 +83,15 @@ function ClientHistory({history, state, onRetry, canDelete}) {
         })}
         {otherLine && (
           <div>
-            <dt>Taller y Veterinaria</dt>
+            <dt>{CLIENT_OTHER_HISTORY_LABEL}</dt>
             <dd>{otherLine}</dd>
           </div>
         )}
       </dl>
       <p className="client-detail__history-note client-detail__history-note--used">
-        Este cliente tiene historial: no se puede eliminar, solo archivar.
+        {types.length > 0
+          ? `Este cliente aparece en ${joinClientHistoryTypes(types)}: no se puede eliminar, solo archivar.`
+          : "Este cliente tiene historial: no se puede eliminar, solo archivar."}
       </p>
     </>
   );
@@ -174,16 +177,18 @@ export default function ClientDetailDialog({
       onClose={onClose}
       open
       size="large"
-      title={client.nombreRazonSocial}
+      title={(
+        <span className="client-detail__title">
+          {client.nombreRazonSocial}
+          <StatusBadge variant={isActive ? "success" : "neutral"}>{isActive ? "Activo" : "Archivado"}</StatusBadge>
+        </span>
+      )}
     >
       <section className="client-detail__section" aria-labelledby="client-detail-data">
         <h3 id="client-detail-data">Datos del cliente</h3>
         <dl className="client-detail__grid">
           <Field label="Tipo">{isCompany ? "Empresa" : "Persona"}</Field>
           <Field label={fiscalLabel}>{client.identificadorFiscalValor || client.rut || "No informado"}</Field>
-          <Field label="Estado">
-            <StatusBadge variant={isActive ? "success" : "neutral"}>{isActive ? "Activo" : "Archivado"}</StatusBadge>
-          </Field>
           {isCompany && <Field label="Giro">{client.giro || "No informado"}</Field>}
           {isCompany && <Field label="Persona de contacto">{client.personaContacto || "No informada"}</Field>}
         </dl>

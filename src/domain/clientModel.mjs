@@ -43,16 +43,29 @@ export function formatClientHistoryCount(group) {
   return group?.limitado ? `${count} o más` : String(count);
 }
 
-// Taller y Veterinaria, como una sola línea de cantidades: "2 vehículos, 1 paciente veterinario".
+// Registros de módulos que dependen del rubro (los que devuelve obtenerHistorialCliente en `otros`): se suman y se
+// muestran con una etiqueta genérica, sin nombrar el módulo. "3 otros registros", "1 otro registro", "50 o más otros registros".
+export const CLIENT_OTHER_HISTORY_LABEL = "Otros registros";
 export function describeClientOtherHistory(others) {
-  return (Array.isArray(others) ? others : [])
-    .filter((entry) => Number(entry?.cantidad) > 0)
-    .map((entry) => {
-      const count = Number(entry.cantidad);
-      if (entry.limitado) return `${count} o más ${entry.plural}`;
-      return `${count} ${count === 1 ? entry.singular : entry.plural}`;
-    })
-    .join(", ");
+  const used = (Array.isArray(others) ? others : []).filter((entry) => Number(entry?.cantidad) > 0);
+  if (used.length === 0) return "";
+  const count = used.reduce((sum, entry) => sum + Number(entry.cantidad), 0);
+  if (used.some((entry) => entry.limitado)) return `${count} o más otros registros`;
+  return `${count} ${count === 1 ? "otro registro" : "otros registros"}`;
+}
+
+// Tipos de registro donde el cliente aparece de verdad (cantidad > 0), en minúscula y en orden fijo: ["cotizaciones",
+// "ventas", "otros registros"]. Alimenta el motivo de "no se puede eliminar" de la ficha.
+export function listClientHistoryTypes(history) {
+  const types = ["cotizaciones", "ventas", "trabajos"].filter((key) => Number(history?.[key]?.cantidad) > 0);
+  if (describeClientOtherHistory(history?.otros)) types.push(CLIENT_OTHER_HISTORY_LABEL.toLowerCase());
+  return types;
+}
+
+// "a", "a y b", "a, b y c".
+export function joinClientHistoryTypes(types) {
+  if (types.length <= 1) return types.join("");
+  return `${types.slice(0, -1).join(", ")} y ${types[types.length - 1]}`;
 }
 
 const CLIENT_TYPE_SET = new Set(CLIENT_TYPES);

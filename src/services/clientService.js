@@ -109,8 +109,8 @@ export async function archivarCliente(businessId, clienteId) {
   return response.data;
 }
 
-// Historial de la ficha: cantidades y los más recientes de cotizaciones, ventas y trabajos, más Taller y
-// Veterinaria. Lo resuelve el servidor porque el rol puede no leer todas esas colecciones.
+// Historial de la ficha: cantidades y los más recientes de cotizaciones, ventas y trabajos, más una cantidad
+// de otros registros (módulos según el rubro). Lo resuelve el servidor porque el rol puede no leer todas esas colecciones.
 export async function obtenerHistorialCliente(businessId, clienteId) {
   const callable = httpsCallable(functions, "obtenerHistorialCliente");
   const response = await callable({
@@ -121,7 +121,7 @@ export async function obtenerHistorialCliente(businessId, clienteId) {
 }
 
 // Eliminación permanente: la palabra de confirmación se valida aquí y otra vez en la Function,
-// que además rechaza si el cliente tiene historial (cotizaciones, ventas, trabajos, Taller o Veterinaria).
+// que además rechaza si el cliente tiene historial (se ha usado en algún documento o registro).
 export async function eliminarCliente(businessId, clienteId, confirmacion) {
   assertClientWriteAllowed("eliminar clientes");
   if (!isClientDeleteConfirmed(confirmacion)) {

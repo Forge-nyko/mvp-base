@@ -4,11 +4,11 @@
 // que bloquean eliminarCliente (clientDeletion.js comparte la búsqueda), así que
 // `puedeEliminar` coincide siempre con lo que el borrado aceptaría. Se resuelve en
 // el servidor porque el rol del usuario puede no leer todas esas colecciones
-// (por ejemplo, VENTAS no lee Taller, Veterinaria ni Trabajos).
+// (por ejemplo, VENTAS no lee Trabajos ni los módulos según el rubro).
 //
 // Cotizaciones, ventas y trabajos devuelven además los más recientes para enlazarlos,
-// y solo si el usuario puede abrir ese módulo. Taller y Veterinaria van solo como
-// cantidades. El tope de la búsqueda es el mismo del borrado (50: «50 o más»).
+// y solo si el usuario puede abrir ese módulo. El resto de los registros (módulos que
+// dependen del rubro) va solo como cantidades con una etiqueta genérica. El tope de la búsqueda es el mismo del borrado (50: «50 o más»).
 const {assertStoredClient, validateClienteId} = require("./clientPersistence");
 const {buildDependencyQueries, mergeDependencyDocs} = require("./clientDeletion");
 

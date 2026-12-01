@@ -381,10 +381,10 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
     ["ventas/v2", {clienteSnapshot: {clienteId: "c1"}}, /1 venta\b/],
     ["trabajos/t1", {clienteId: "c1"}, /1 trabajo\b/],
     ["trabajos/t2", {clienteSnapshot: {clienteId: "c1"}}, /1 trabajo\b/],
-    ["vehiculos/ve1", {clienteId: "c1"}, /1 vehículo\b/],
-    ["ordenesTrabajo/ot1", {clienteId: "c1"}, /1 orden de trabajo\b/],
-    ["pacientesVeterinarios/p1", {tutorClienteId: "c1"}, /1 paciente veterinario\b/],
-    ["citasVeterinarias/ci1", {tutorClienteId: "c1"}, /1 cita veterinaria\b/],
+    ["vehiculos/ve1", {clienteId: "c1"}, /1 otro registro\b/],
+    ["ordenesTrabajo/ot1", {clienteId: "c1"}, /1 otro registro\b/],
+    ["pacientesVeterinarios/p1", {tutorClienteId: "c1"}, /1 otro registro\b/],
+    ["citasVeterinarias/ci1", {tutorClienteId: "c1"}, /1 otro registro\b/],
   ];
   for (const [path, data, pattern] of blocking) {
     db = fresh(); db.seed(`negocios/${businessId}/${path}`, {negocioId: businessId, ...data});
@@ -392,6 +392,7 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
     assert.equal(error.code, "failed-precondition", path);
     assert.match(error.message, pattern, path);
     assert.match(error.message, /Solo se puede archivar/);
+    assert.doesNotMatch(error.message, /vehículo|orden de trabajo|veterinari|Taller/i, `${path}: el mensaje no nombra módulos según el rubro`);
     assert.ok(error.details.dependencias.length === 1);
     assert.ok(db.docs.has(`negocios/${businessId}/clientes/c1`) && db.docs.has(reservationPath), `${path}: no se borra nada`);
   }
@@ -470,16 +471,25 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
     const deleted = await run(db, "OWNER", {clienteId: "c1", confirmacion: "permanente"}).then(() => true, () => false);
     assert.equal(verdict, deleted);
   }
-  console.log("OK historial: cantidades y recientes de cotizaciones, ventas y trabajos, Taller y Veterinaria como cantidades, enlaces solo si el rol abre el módulo y veredicto idéntico al borrado");
+  console.log("OK historial: cantidades y recientes de cotizaciones, ventas y trabajos, el resto como «otros registros», enlaces solo si el rol abre el módulo y veredicto idéntico al borrado");
 
-  // Helpers de presentación y ficha (sin render): conteos, línea de Taller y Veterinaria, cableado.
+  // Helpers de presentación y ficha (sin render): conteos, línea de otros registros, cableado.
   const {describeClientOtherHistory, formatClientHistoryCount} = await import("../src/domain/clientModel.mjs");
   assert.equal(formatClientHistoryCount({cantidad: 0}), "Ninguna");
   assert.equal(formatClientHistoryCount({cantidad: 3}), "3");
   assert.equal(formatClientHistoryCount({cantidad: 50, limitado: true}), "50 o más");
   assert.equal(describeClientOtherHistory([]), "");
-  assert.equal(describeClientOtherHistory([{cantidad: 2, singular: "vehículo", plural: "vehículos"}, {cantidad: 1, singular: "paciente veterinario", plural: "pacientes veterinarios"}]), "2 vehículos, 1 paciente veterinario");
-  assert.equal(describeClientOtherHistory([{cantidad: 50, limitado: true, singular: "cita veterinaria", plural: "citas veterinarias"}]), "50 o más citas veterinarias");
+  assert.equal(describeClientOtherHistory([{cantidad: 2, singular: "otro registro", plural: "otros registros"}, {cantidad: 1, singular: "otro registro", plural: "otros registros"}]), "3 otros registros", "se suman y no nombran el módulo");
+  assert.equal(describeClientOtherHistory([{cantidad: 1, singular: "otro registro", plural: "otros registros"}]), "1 otro registro");
+  assert.equal(describeClientOtherHistory([{cantidad: 50, limitado: true, singular: "otro registro", plural: "otros registros"}]), "50 o más otros registros");
+  const {listClientHistoryTypes, joinClientHistoryTypes} = await import("../src/domain/clientModel.mjs");
+  const only = {cotizaciones: {cantidad: 2}, ventas: {cantidad: 0}, trabajos: {cantidad: 0}, otros: []};
+  assert.deepEqual(listClientHistoryTypes(only), ["cotizaciones"], "solo los tipos donde el cliente aparece");
+  assert.deepEqual(listClientHistoryTypes({...only, ventas: {cantidad: 1}, otros: [{cantidad: 2}]}), ["cotizaciones", "ventas", "otros registros"]);
+  assert.deepEqual(listClientHistoryTypes({cotizaciones: {cantidad: 0}, otros: []}), []);
+  assert.equal(joinClientHistoryTypes(["cotizaciones"]), "cotizaciones");
+  assert.equal(joinClientHistoryTypes(["cotizaciones", "ventas"]), "cotizaciones y ventas");
+  assert.equal(joinClientHistoryTypes(["cotizaciones", "ventas", "otros registros"]), "cotizaciones, ventas y otros registros");
 
   const detailDialog = fs.readFileSync("src/features/clients/ClientDetailDialog.jsx", "utf8");
   assert.match(detailDialog, /obtenerHistorialCliente\(businessId, clienteId\)/);
@@ -495,7 +505,14 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
   const managerSource = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
   assert.match(managerSource, /<ClientDetailDialog/);
   assert.match(managerSource, /className="client-name-link" onClick=\{\(\) => setDetailClient\(client\)\}/, "el nombre es un botón");
-  assert.equal((managerSource.match(/onClick=\{\(event\) => \{ if \(!isInteractiveTarget\(event\)\) setDetailClient\(client\); \}\}/g) || []).length, 2, "fila y tarjeta abren la ficha");
+  assert.doesNotMatch(managerSource, /isInteractiveTarget|clients-table__row|client-card--clickable/, "la ficha se abre solo con el nombre: ni fila ni tarjeta son clicables");
+  assert.equal((managerSource.match(/<tr[^>]*onClick|<article[^>]*onClick/g) || []).length, 0, "ni la fila ni la tarjeta llevan onClick");
+  assert.equal((managerSource.match(/className="client-name-link"/g) || []).length, 2, "el nombre es el único acceso en escritorio y en móvil");
+  const interiorCss = fs.readFileSync("src/styles/interior.css", "utf8");
+  assert.doesNotMatch(interiorCss, /\.clients-table__row|\.client-card--clickable/, "sin cursor de mano ni hover sobre la fila o la tarjeta");
+  assert.doesNotMatch(detailDialog + managerSource, /Taller|Veterinaria|veterinari|vehículos|órdenes de trabajo/, "ni la ficha ni el diálogo de eliminar nombran módulos según el rubro");
+  assert.match(detailDialog, /Sin historial: este cliente aún no se ha usado en ningún documento ni registro\./);
+  assert.match(detailDialog, /Otros registros|CLIENT_OTHER_HISTORY_LABEL/);
   assert.doesNotMatch(managerSource, /aria-label=\{`Ver /, "sin icono de lupa en las filas");
   assert.match(managerSource, /<MoreActionsMenu/);
   assert.match(managerSource, /label: "Archivar cliente"/);

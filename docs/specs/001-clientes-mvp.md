@@ -218,8 +218,9 @@ físicamente registros referenciados ni se reescribe historia).
   Taller), `pacientesVeterinarios` y `citasVeterinarias` (`tutorClienteId`,
   Veterinaria). Cualquier estado cuenta (también borradores y anulados). Si
   hay alguna, la Function responde `failed-precondition` con la cantidad por
-  tipo («…tiene historial: 2 cotizaciones, 1 venta. Solo se puede archivar.») y
-  no borra nada. Las atenciones veterinarias no guardan el cliente (llegan por
+  tipo («…tiene historial: 2 cotizaciones, 1 venta. Solo se puede archivar.»;
+  los registros de módulos que dependen del rubro se suman con la etiqueta
+  genérica «otros registros», sin nombrar el módulo) y no borra nada. Las atenciones veterinarias no guardan el cliente (llegan por
   el paciente) y las cotizaciones y clientes legacy de `usuarios/{uid}/` no
   pertenecen a este modelo.
 - **Carrera**: las Functions que crean cotizaciones, ventas, trabajos,
@@ -236,14 +237,17 @@ físicamente registros referenciados ni se reescribe historia).
   «permanente». Si el servidor rechaza por historial, el diálogo muestra el
   motivo y explica que solo se puede archivar. En la fila quedan a la vista
   Cotizar y Editar.
-- **Ficha del cliente**: se abre con el nombre (botón), con la fila o con la
-  tarjeta, en un diálogo con todos los datos del cliente y una sección
+- **Ficha del cliente**: se abre solo con el nombre (botón accesible por
+  teclado; ni la fila ni la tarjeta son clicables, igual que en Inventario), en un diálogo con todos los datos del cliente y una sección
   Historial. El historial lo entrega la Function de solo lectura
   `obtenerHistorialCliente` (roles que leen clientes), con las mismas siete
   colecciones que bloquean `eliminarCliente`, de modo que «se puede eliminar»
   coincide con lo que el servidor acepta. Devuelve la cantidad de cotizaciones,
   ventas y trabajos con sus cinco más recientes, que enlazan a cada uno solo si
-  el rol abre ese módulo, y Taller y Veterinaria como una línea de cantidades,
-  sin enlaces. Sin historial la ficha lo dice y ofrece eliminar; con historial
-  indica que solo se puede archivar y deja «Eliminar permanentemente»
-  deshabilitado con el motivo. No cambia Rules ni índices.
+  el rol abre ese módulo, y el resto de los registros (módulos según el rubro)
+  como una sola cantidad «Otros registros», sin enlaces ni nombres de módulo.
+  Sin historial la ficha dice «Sin historial: este cliente aún no se ha usado
+  en ningún documento ni registro» y ofrece eliminar; con historial lista solo
+  los tipos de registro donde el cliente aparece («Este cliente aparece en
+  cotizaciones y otros registros: no se puede eliminar, solo archivar») y deja
+  «Eliminar permanentemente» deshabilitado con el motivo. No cambia Rules ni índices.
