@@ -1,6 +1,7 @@
 // Inicio del Taller (prototipo «Panel del Taller»): resumen para Administración y para el técnico.
 // Todo se deriva de las OT, sus trabajos y sus hallazgos. Sin montos.
 import {getPlazaBayStatus, plazaWorkProgress, workshopWaitingQueue} from "./workshopPlazaModel.mjs";
+import {STOCK_LEVEL, getStockLevel} from "./inventoryLowStock.mjs";
 
 const CLOSED = new Set(["cerrada", "cancelada"]);
 
@@ -128,12 +129,15 @@ export function stockNearLimit(minimum) {
 }
 
 // Repuestos en, bajo o cerca de su stock mínimo de Inventario (catálogo del taller), los más críticos primero.
-// `nivel`: «bajo» (en o bajo el mínimo) o «cercano».
+// `nivel`: «sin_stock» (0 unidades), «bajo» (entre 1 y el mínimo, regla única de inventoryLowStock.mjs) o «cercano».
 export function lowStockItems(items = []) {
   return items
     .filter((item) => item.tipoItem === "producto" && Number.isFinite(item.stock) && Number.isFinite(item.stockMinimo) &&
       item.stockMinimo > 0 && item.stock <= stockNearLimit(item.stockMinimo))
-    .map((item) => ({...item, nivel: item.stock <= item.stockMinimo ? "bajo" : "cercano"}))
+    .map((item) => {
+      const level = getStockLevel(item);
+      return {...item, nivel: level === STOCK_LEVEL.OUT ? "sin_stock" : level === STOCK_LEVEL.LOW ? "bajo" : "cercano"};
+    })
     .sort((left, right) => (left.stock / left.stockMinimo) - (right.stock / right.stockMinimo) ||
       String(left.nombre).localeCompare(String(right.nombre), "es"));
 }
@@ -143,7 +147,9 @@ export function lowStockAttention(items = []) {
   const low = lowStockItems(items);
   if (!low.length) return null;
   const shown = low.slice(0, 3).map((item) => `${item.nombre} (${item.stock} de mín. ${item.stockMinimo})`).join(" · ");
-  const label = low.some((item) => item.nivel === "bajo") ? "Stock bajo" : "Stock cerca del mínimo";
+  const hasLow = low.some((item) => item.nivel === "bajo");
+  const hasOut = low.some((item) => item.nivel === "sin_stock");
+  const label = hasLow && hasOut ? "Stock bajo y sin stock" : hasLow ? "Stock bajo" : hasOut ? "Sin stock" : "Stock cerca del mínimo";
   return {tone: "info", kind: "stock", title: low.length === 1 ? label : `${label} en ${low.length} repuestos`,
     detail: low.length > 3 ? `${shown} · y ${low.length - 3} más` : shown, to: "/inventario", since: 0};
 }

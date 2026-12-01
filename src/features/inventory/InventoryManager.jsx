@@ -24,6 +24,7 @@ import {
   getDefaultUnitForType,
   getInventoryTypeLabel,
   isExemptInventoryTaxId,
+  getInventoryStockLevel,
   isInventoryLowStock,
   parseInventoryNumber,
   resolveInventoryBarcodeScan,
@@ -49,7 +50,7 @@ import {
   subscribeToInventoryCategories,
   updateManagedInventoryItem,
 } from "../../services/inventoryService";
-import { DEFAULT_INVENTORY_SETTINGS, getBusinessSettings } from "../../services/companyService";
+import { getBusinessSettings } from "../../services/companyService";
 import useBusinessFormat, { useBusinessMoney } from "../../hooks/useBusinessFormat";
 import { describeQuantity } from "../../domain/quantityText.mjs";
 import { formatDate, formatMoney } from "../../utils/formatters";
@@ -148,7 +149,6 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [feedback, setFeedback] = useState({ type: "", message: "" });
-  const [settings, setSettings] = useState(DEFAULT_INVENTORY_SETTINGS);
   const [taxSettings, setTaxSettings] = useState(null);
   const [filters, setFilters] = useState(DEFAULT_INVENTORY_FILTERS);
   const searchInputId = React.useId();
@@ -215,7 +215,6 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
   useEffect(() => {
     if (!businessId) return undefined;
     let active = true;
-    getBusinessSettings(businessId, "inventario").then((value) => active && setSettings(value)).catch(() => {});
     getBusinessSettings(businessId, "impuestos").then((value) => active && setTaxSettings(value)).catch(() => {});
     return () => { active = false; };
   }, [businessId]);
@@ -262,13 +261,13 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
 
   const summary = useMemo(
     () =>
-      summarizeInventory(items, { lowStockSettings: settings }),
-    [items, settings]
+      summarizeInventory(items),
+    [items]
   );
   const visibleItems = useMemo(() => {
     const filtered = filterInventoryItems(items, {...filters, decimals: amountDecimals});
-    return lowStockOnly ? filtered.filter((item) => isInventoryLowStock(item, settings)) : filtered;
-  }, [amountDecimals, filters, items, lowStockOnly, settings]);
+    return lowStockOnly ? filtered.filter((item) => isInventoryLowStock(item)) : filtered;
+  }, [amountDecimals, filters, items, lowStockOnly]);
   // Al activarlo se limpian los demás filtros: la lista muestra exactamente lo
   // que cuenta la tarjeta. Después se puede refinar con los filtros normales.
   const toggleLowStockFilter = () => {
@@ -569,7 +568,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
   const priceWithTax = amountDecimals === 0
     ? calculateInventoryPriceWithTax(effectivePrice, businessTaxRate)
     : calculateInventoryPriceWithTax(effectivePrice, businessTaxRate, amountDecimals);
-  const stockHelperText = getInventoryLowStockHelperText(draft.stockMinimo, settings);
+  const stockHelperText = getInventoryLowStockHelperText(draft.stockMinimo);
   // Cambiar la unidad de un ítem con stock no convierte la cantidad: se advierte.
   const editingAdapted = editingItem ? adaptInventoryItem(editingItem, {decimals: amountDecimals}) : null;
   const unitChangeWarning = getInventoryUnitChangeWarning({
@@ -633,7 +632,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
 
         {loading ? <SkeletonRegion label="Cargando inventario…"><SkeletonTable className="erp-desktop-only inventory-skeleton" columns={7} twoLine /><SkeletonCards className="erp-card-list erp-mobile-only" /></SkeletonRegion> : loadError && items.length === 0 ? null : visibleItems.length === 0 ? (
           <div className="erp-empty-state inventory-empty-state"><AppIcon icon={Boxes} size={34} /><h3>{items.length ? "No hay resultados" : "Tu inventario está listo para comenzar"}</h3><p>{items.length ? "Prueba cambiando la búsqueda o los filtros." : "Crea manualmente tu primer ítem o importa una planilla existente."}</p>{!cannotWrite && <div><button type="button" className="inventory-button inventory-button--primary" onClick={openNewItem}>Crear primer ítem</button><button type="button" className="inventory-button inventory-button--secondary" onClick={() => setImportOpen(true)}>Importar desde Excel</button></div>}</div>
-        ) : <InventoryList items={visibleItems} areas={areas} categories={categories} cannotWrite={cannotWrite} lowStockSettings={settings} onArchive={(item) => changeStatus(item, "inactivo")} onEdit={openEditItem} onReactivate={(item) => changeStatus(item, "activo")} onView={setDetailItem} onViewReferences={openReferences} />}
+        ) : <InventoryList items={visibleItems} areas={areas} categories={categories} cannotWrite={cannotWrite}  onArchive={(item) => changeStatus(item, "inactivo")} onEdit={openEditItem} onReactivate={(item) => changeStatus(item, "activo")} onView={setDetailItem} onViewReferences={openReferences} />}
       </section>
 
       <ResponsiveDialog className="inventory-item-dialog" open={formOpen} onClose={closeForm} size="large" eyebrow="Inventario" title={editingItem ? "Editar ítem" : "Nuevo ítem"} description={editingItem ? `Código ${editingItem.codigoInterno || editingItem.sku || "heredado"}` : "Registra la identidad, clasificación y valores comerciales del ítem."} footer={<><div className="inventory-footer-price"><span>Precio de venta (neto)</span><strong>{formatBusinessAmount(effectivePrice)}</strong>{manualPriceEnabled && <small>Sugerido {formatBusinessAmount(calculatedPrice)}</small>}</div><Button type="button" variant="secondary" disabled={saving} onClick={closeForm}>Cancelar</Button><Button type="submit" form="inventory-item-form" loading={saving}>{saving ? "Guardando…" : editingItem ? "Guardar cambios" : "Crear ítem"}</Button></>}>
@@ -671,7 +670,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
             {manualPriceEnabled && <div className="inventory-price-grid inventory-price-grid--pair"><Field field="precioManual" label="Precio de venta manual (neto)" error={fieldErrors.precioManual}><input className="erp-control" type="number" min="0" step={moneyStep} value={draft.precioManual} onChange={(event) => updateDraft("precioManual", event.target.value)} placeholder="Define el precio que cobrarás al cliente" /></Field><PriceResult label="Precio sugerido" value={calculatedPrice} /></div>}
             <p className="inventory-price-line">Precio de venta (neto): <strong>{formatBusinessAmount(effectivePrice)}</strong> · con IVA: <strong>{priceWithTax === null ? "sin tasa de IVA configurada" : formatBusinessAmount(priceWithTax)}</strong></p>
           </section>
-          {draft.tipoItem === "producto" && <section className="inventory-form-section"><h3>Existencias</h3><ReportsInfoTip className="inventory-section-tip" label="Cuándo se marca el stock bajo">{stockHelperText}</ReportsInfoTip><div className="inventory-form-grid inventory-form-grid--three"><Field field="stock" label={editingItem ? "Stock actual" : "Stock inicial"} error={fieldErrors.stock}><input className="erp-control" type="number" min="0" step="any" value={draft.stock} onChange={(event) => updateDraft("stock", event.target.value)} placeholder="¿Cuántas unidades tienes disponibles?" /></Field><Field field="stockMinimo" label="Stock mínimo" error={fieldErrors.stockMinimo}><input className="erp-control" type="number" min="0" step="any" value={draft.stockMinimo} onChange={(event) => updateDraft("stockMinimo", event.target.value)} placeholder="Alerta desde cuántas unidades" /></Field>{unitField}</div>{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">{unitChangeWarning}</p>}</section>}
+          {draft.tipoItem === "producto" && <section className="inventory-form-section"><h3>Existencias</h3><ReportsInfoTip className="inventory-section-tip" label="Cuándo se marca el stock bajo">{stockHelperText}</ReportsInfoTip><div className="inventory-form-grid inventory-form-grid--three"><Field field="stock" label={editingItem ? "Stock actual" : "Stock inicial"} error={fieldErrors.stock}><input className="erp-control" type="number" min="0" step="any" value={draft.stock} onChange={(event) => updateDraft("stock", event.target.value)} placeholder="¿Cuántas unidades tienes disponibles?" /></Field><Field field="stockMinimo" label="Stock mínimo" error={fieldErrors.stockMinimo}><input className="erp-control" type="number" min="0" step="any" value={draft.stockMinimo} onChange={(event) => updateDraft("stockMinimo", event.target.value)} placeholder="Avisar cuando queden estas unidades o menos" /></Field>{unitField}</div>{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">{unitChangeWarning}</p>}</section>}
           <section className="inventory-form-section"><h3>{isProductDraft ? "Descripción y origen de compra" : "Descripción"}</h3>
             <Field field="descripcion" label="Descripción"><textarea className="erp-control inventory-textarea" rows="2" maxLength={1200} value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} placeholder={INVENTORY_DESCRIPTION_PLACEHOLDERS[draft.tipoItem]} /></Field>
             {draft.tipoItem === "producto" && <div className="inventory-purchase-origin-grid" role="group" aria-label="Origen de compra"><Field field="proveedorNombre" label="Proveedor" error={fieldErrors.proveedorNombre}><input className="erp-control" value={draft.proveedorNombre} onChange={(event) => updateDraft("proveedorNombre", event.target.value)} maxLength={180} placeholder="Ej. Proveedor principal" /></Field><Field field="proveedorRut" label={`${providerFiscalLabel} proveedor`} error={fieldErrors.proveedorRut}><FiscalIdInput className="erp-control" countryCode={businessCountryCode} value={draft.proveedorRut} onChange={(value) => updateDraft("proveedorRut", value)} maxLength={20} placeholder={getFiscalIdentifierPlaceholder(businessCountryCode)} /></Field><Field field="fechaCompraReferencia" label="Fecha de compra" error={fieldErrors.fechaCompraReferencia}><input className="erp-control" type="date" value={draft.fechaCompraReferencia} onChange={(event) => updateDraft("fechaCompraReferencia", event.target.value)} /></Field><Field field="numeroFacturaReferencia" label="Nº factura" error={fieldErrors.numeroFacturaReferencia}><input className="erp-control" value={draft.numeroFacturaReferencia} onChange={(event) => updateDraft("numeroFacturaReferencia", event.target.value)} maxLength={120} placeholder="Ej. 000123" /></Field></div>}
@@ -683,7 +682,7 @@ function InventoryManager({ businessId, readOnly = false, role = "OWNER" }) {
       <ResponsiveDialog className="inventory-catalog-dialog" open={catalogOpen} onClose={closeCatalogManager} size="large" eyebrow="Inventario" title="Áreas y categorías" description="Organiza el catálogo según las necesidades de tu negocio."><InventoryCatalogManager areas={areas} businessId={businessId} categories={categories} loadErrors={catalogState.errors} loading={catalogState.loading} onRetry={() => setCatalogState((current) => ({ ...current, retry: current.retry + 1 }))} /></ResponsiveDialog>
       <ResponsiveDialog open={Boolean(quickCreate)} onClose={closeQuickCreate} initialFocusRef={quickNameRef} size="small" eyebrow="Clasificación" title={quickCreate === "area" ? "Nueva área" : "Nueva categoría"} description={quickCreate === "area" ? "Crea un área sin perder los datos del ítem." : "La categoría quedará asociada al área seleccionada."} footer={<><Button type="button" variant="secondary" disabled={quickSaving} onClick={closeQuickCreate}>Cancelar</Button><Button type="submit" form="inventory-quick-classification-form" loading={quickSaving}>{quickSaving ? "Creando..." : quickCreate === "area" ? "Crear área" : "Crear categoría"}</Button></>}><form id="inventory-quick-classification-form" className="inventory-quick-classification-form" onSubmit={submitQuickCreate}>{quickCreate === "category" && <p>Área: <strong>{areas.find((area) => area.id === draft.areaId)?.nombre || "Área seleccionada"}</strong></p>}<Field label="Nombre" required error={quickError}><input ref={quickNameRef} className="erp-control" maxLength={80} value={quickName} onChange={(event) => { setQuickName(event.target.value); setQuickError(""); }} /></Field></form></ResponsiveDialog>
       <InventoryImportDialog open={importOpen} onClose={() => setImportOpen(false)} onImported={(info) => setFeedback(info?.partial ? { type: "notice", message: "La importación quedó parcial; revisa el resumen antes de continuar." } : { type: "success", message: "Importación confirmada correctamente." })} businessId={businessId} areas={areas} categories={categories} existingItems={items} />
-      <ItemDetail item={detailItem} taxRate={businessTaxRate} areas={areas} categories={categories} acquisitions={acquisitions} acquisitionsState={acquisitionsState} cannotWrite={cannotWrite} lowStockSettings={settings} showCosts={canReadCosts} showAcquisitions={canReadAcquisitions} onClose={() => setDetailItem(null)} onEdit={openEditItem} onArchive={(item) => changeStatus(item, "inactivo")} onReactivate={(item) => changeStatus(item, "activo")} onViewReferences={openReferences} />
+      <ItemDetail item={detailItem} taxRate={businessTaxRate} areas={areas} categories={categories} acquisitions={acquisitions} acquisitionsState={acquisitionsState} cannotWrite={cannotWrite}  showCosts={canReadCosts} showAcquisitions={canReadAcquisitions} onClose={() => setDetailItem(null)} onEdit={openEditItem} onArchive={(item) => changeStatus(item, "inactivo")} onReactivate={(item) => changeStatus(item, "activo")} onViewReferences={openReferences} />
       <MarketReferencesDialog businessId={businessId} item={referencesItem} onClose={closeReferences} />
     </section>
   );
@@ -705,18 +704,18 @@ function IdentityMetadata({ item }) {
   return metadata ? <small className="inventory-identity-meta">{metadata}</small> : null;
 }
 
-function StockPresentation({ item, lowStockSettings }) {
+function StockPresentation({ item }) {
   const { locale: businessLocale } = useBusinessFormat();
   if (item.tipoItem !== "producto") {
     // Servicios y actividades no manejan stock.
     return <span className="inventory-no-stock">No aplica</span>;
   }
-  return <div className="inventory-stock-cell"><span>{describeQuantity(item.stock, item.unidadStock || item.unidad, businessLocale)}</span>{isInventoryLowStock(item, lowStockSettings) && <span className="inventory-stock-low">Stock bajo</span>}</div>;
+  return <div className="inventory-stock-cell"><span>{describeQuantity(item.stock, item.unidadStock || item.unidad, businessLocale)}</span>{getInventoryStockLevel(item) === "stock_bajo" && <span className="inventory-stock-low">Stock bajo</span>}{getInventoryStockLevel(item) === "sin_stock" && <StatusBadge variant="danger">Sin stock</StatusBadge>}</div>;
 }
 
-function InventoryList({ areas, cannotWrite, categories, items, lowStockSettings, onArchive, onEdit, onReactivate, onView, onViewReferences }) {
+function InventoryList({ areas, cannotWrite, categories, items, onArchive, onEdit, onReactivate, onView, onViewReferences }) {
   const formatBusinessAmount = useBusinessMoney();
-  return <><div className="erp-table-region erp-desktop-only"><table className="erp-table inventory-table"><thead><tr><th>SKU</th><th>Ítem</th><th>Tipo</th><th>Stock</th><th className="inventory-table__price">Precio</th><th className="inventory-table__status">Estado</th><th>Acciones</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td className="inventory-code">{item.codigoInterno || item.sku || "—"}</td><td><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button><IdentityMetadata item={item} /></td><td>{getInventoryTypeLabel(item.tipoItem)}{item.tipoItem !== "producto" && <small>{item.unidad}</small>}</td><td><StockPresentation item={item} lowStockSettings={lowStockSettings} /></td><td className="inventory-table__price"><strong>{formatBusinessAmount(item.precioEfectivo)}</strong></td><td className="inventory-table__status"><Status item={item} /></td><td><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></td></tr>)}</tbody></table></div><div className="erp-card-list erp-mobile-only">{items.map((item) => <article className="erp-record-card inventory-mobile-card" key={item.id}><header className="erp-record-card__header"><div><span className="inventory-code">{item.codigoInterno || item.sku || "Sin código"}</span><h3 className="erp-record-card__title"><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button></h3><IdentityMetadata item={item} /><p className="erp-record-card__subtitle">{getInventoryTypeLabel(item.tipoItem)} · {item.unidad}</p></div><Status item={item} /></header><dl className="erp-meta-grid"><div className="erp-meta"><dt className="erp-meta__label">Clasificación</dt><dd className="erp-meta__value">{getInventoryAreaLabel(item, areas)} / {getInventoryCategoryLabel(item, categories)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Costo / precio</dt><dd className="erp-meta__value">{formatBusinessAmount(item.costoBase)} / {formatBusinessAmount(item.precioEfectivo)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Stock</dt><dd className="erp-meta__value"><StockPresentation item={item} lowStockSettings={lowStockSettings} /></dd></div></dl><button type="button" className="inventory-button inventory-button--secondary" onClick={() => onView(item)}>Ver detalle</button><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></article>)}</div></>;
+  return <><div className="erp-table-region erp-desktop-only"><table className="erp-table inventory-table"><thead><tr><th>SKU</th><th>Ítem</th><th>Tipo</th><th>Stock</th><th className="inventory-table__price">Precio</th><th className="inventory-table__status">Estado</th><th>Acciones</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td className="inventory-code">{item.codigoInterno || item.sku || "—"}</td><td><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button><IdentityMetadata item={item} /></td><td>{getInventoryTypeLabel(item.tipoItem)}{item.tipoItem !== "producto" && <small>{item.unidad}</small>}</td><td><StockPresentation item={item} /></td><td className="inventory-table__price"><strong>{formatBusinessAmount(item.precioEfectivo)}</strong></td><td className="inventory-table__status"><Status item={item} /></td><td><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></td></tr>)}</tbody></table></div><div className="erp-card-list erp-mobile-only">{items.map((item) => <article className="erp-record-card inventory-mobile-card" key={item.id}><header className="erp-record-card__header"><div><span className="inventory-code">{item.codigoInterno || item.sku || "Sin código"}</span><h3 className="erp-record-card__title"><button className="inventory-item-link" type="button" onClick={() => onView(item)}>{item.nombre}</button></h3><IdentityMetadata item={item} /><p className="erp-record-card__subtitle">{getInventoryTypeLabel(item.tipoItem)} · {item.unidad}</p></div><Status item={item} /></header><dl className="erp-meta-grid"><div className="erp-meta"><dt className="erp-meta__label">Clasificación</dt><dd className="erp-meta__value">{getInventoryAreaLabel(item, areas)} / {getInventoryCategoryLabel(item, categories)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Costo / precio</dt><dd className="erp-meta__value">{formatBusinessAmount(item.costoBase)} / {formatBusinessAmount(item.precioEfectivo)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Stock</dt><dd className="erp-meta__value"><StockPresentation item={item} /></dd></div></dl><button type="button" className="inventory-button inventory-button--secondary" onClick={() => onView(item)}>Ver detalle</button><RowActions item={item} cannotWrite={cannotWrite} onArchive={onArchive} onEdit={onEdit} onReactivate={onReactivate} onViewReferences={onViewReferences} /></article>)}</div></>;
 }
 
 // Lupa de referencias de mercado: botón de ícono visible en la fila (tabla y
@@ -748,7 +747,7 @@ function RowActions({ cannotWrite, item, onArchive, onEdit, onReactivate, onView
 function Status({ item }) { return <span className={`inventory-status inventory-status--${item.estado === "activo" ? "active" : "archived"}`}>{item.estado === "activo" ? "Activo" : "Archivado"}</span>; }
 function Actions({ cannotWrite, item, onArchive, onEdit, onReactivate, onViewReferences }) { const canView = item.tipoItem === "producto" && item.estado === "activo"; if (cannotWrite && !canView) return null; return <div className="inventory-row-actions">{canView && <button type="button" onClick={(event) => onViewReferences(item, event.currentTarget)}>Ver referencias</button>}{!cannotWrite && <><button type="button" onClick={() => onEdit(item)}>Editar</button>{item.estado === "activo" ? <button type="button" onClick={() => onArchive(item)}><AppIcon icon={Archive} size={15} />Archivar</button> : <button type="button" onClick={() => onReactivate(item)}><AppIcon icon={RotateCcw} size={15} />Reactivar</button>}</>}</div>; }
 
-function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categories, item, lowStockSettings, onArchive, onClose, onEdit, onReactivate, onViewReferences, showAcquisitions, showCosts, taxRate = null }) {
+function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categories, item, onArchive, onClose, onEdit, onReactivate, onViewReferences, showAcquisitions, showCosts, taxRate = null }) {
   const formatBusinessAmount = useBusinessMoney();
   const { countryCode, locale: businessLocale } = useBusinessFormat();
   if (!item) return null;
@@ -769,7 +768,7 @@ function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categ
     adapted.fechaCompraReferencia || adapted.numeroFacturaReferencia
   );
   const isProduct = adapted.tipoItem === "producto";
-  const lowStock = isProduct && isInventoryLowStock(adapted, lowStockSettings);
+  const stockLevel = isProduct ? getInventoryStockLevel(adapted) : null;
   // Cada sección declara sus campos como <Detail>. Un campo sin dato (value null o vacío) no ocupa lugar: su nombre
   // va a la línea final "Sin informar". Un 0 sí es un dato.
   const groups = [
@@ -812,7 +811,7 @@ function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categ
       {isProduct
         ? <>
           <div className="inventory-detail-summary__tile"><dt>Stock actual</dt><dd>{describeQuantity(adapted.stock, adapted.unidadStock || adapted.unidad, businessLocale)}</dd></div>
-          <div className="inventory-detail-summary__tile"><dt>Nivel de stock</dt><dd><StatusBadge variant={lowStock ? "warning" : "success"}>{lowStock ? "Stock bajo" : "Disponible"}</StatusBadge></dd></div>
+          <div className="inventory-detail-summary__tile"><dt>Nivel de stock</dt><dd><StatusBadge variant={stockLevel === "sin_stock" ? "danger" : stockLevel === "stock_bajo" ? "warning" : "success"}>{stockLevel === "sin_stock" ? "Sin stock" : stockLevel === "stock_bajo" ? "Stock bajo" : "Disponible"}</StatusBadge></dd></div>
         </>
         : <div className="inventory-detail-summary__tile"><dt>Stock</dt><dd>No aplica</dd></div>}
     </dl>

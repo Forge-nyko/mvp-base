@@ -9,7 +9,7 @@ import {
   getInventoryLowStockHelperText,
   getInventoryUnitChangeWarning,
 } from "../src/domain/inventoryFormLayout.mjs";
-import {isLowStockByRule} from "../src/domain/inventoryLowStock.mjs";
+import {getStockLevel, isLowStockByRule} from "../src/domain/inventoryLowStock.mjs";
 import {validateInventoryDraft} from "../src/domain/inventoryMvp.mjs";
 
 const baseDraft = {
@@ -96,27 +96,25 @@ assert.equal(getFirstInventoryErrorField({margenDeseado: "e", unidad: "e", costo
 assert.deepEqual(validateInventoryDraft({...baseDraft, margenDeseado: "0"}), {});
 assert.ok(validateInventoryDraft({...baseDraft, margenDeseado: ""}).margenDeseado);
 
-// Ayuda de stock bajo: refleja la regla real (inventoryLowStock.mjs), sin cambiarla.
-const defaultSettings = {alertasStockBajo: true, umbralStockBajo: 5};
-const ownMinimumText = getInventoryLowStockHelperText("3", defaultSettings);
-assert.match(ownMinimumText, /3 o menos/);
+// Ayuda de stock bajo (ⓘ del formulario): describe exactamente la regla (inventoryLowStock.mjs): solo cuenta el
+// mínimo propio (> 0), entre 1 unidad y el mínimo; con 0 unidades es «Sin stock»; sin umbral general.
+const ownMinimumText = getInventoryLowStockHelperText("3");
+assert.match(ownMinimumText, /entre 1 y 3/);
 assert.match(ownMinimumText, /mínimo de este ítem/);
-assert.doesNotMatch(ownMinimumText, /umbral/i, "Con mínimo propio manda el mínimo, no el umbral.");
-for (const zero of ["0", "", "   ", "0,0"]) {
-  const text = getInventoryLowStockHelperText(zero, defaultSettings);
-  assert.match(text, /umbral general del negocio/, `mínimo ${JSON.stringify(zero)}`);
-  assert.match(text, /5 o menos/);
+assert.match(ownMinimumText, /Con 0 unidades se muestra como Sin stock/);
+assert.doesNotMatch(ownMinimumText, /umbral/i, "No existe umbral general.");
+for (const zero of ["0", "", "   ", "0,0", undefined, null]) {
+  const text = getInventoryLowStockHelperText(zero);
+  assert.match(text, /Con stock mínimo 0 este ítem no genera alerta de stock bajo/, `mínimo ${JSON.stringify(zero)}`);
+  assert.match(text, /Sin stock/);
+  assert.doesNotMatch(text, /umbral/i);
 }
-assert.match(getInventoryLowStockHelperText("0", {alertasStockBajo: true, umbralStockBajo: 12}), /12 o menos/);
-for (const off of [{alertasStockBajo: false, umbralStockBajo: 5}, {alertasStockBajo: true, umbralStockBajo: 0}, undefined, null]) {
-  assert.match(getInventoryLowStockHelperText("0", off), /no se marcará como stock bajo/, JSON.stringify(off));
-}
-assert.equal(isLowStockByRule({stock: 0, stockMinimo: 0}, defaultSettings), true, "Stock 0 y mínimo 0 con umbral 5 queda marcado.");
-assert.equal(isLowStockByRule({stock: 5, stockMinimo: 0}, defaultSettings), true, "Igual al umbral queda marcado.");
-assert.equal(isLowStockByRule({stock: 6, stockMinimo: 0}, defaultSettings), false);
-assert.equal(isLowStockByRule({stock: 3, stockMinimo: 3}, defaultSettings), true, "Igual al mínimo propio queda marcado.");
-assert.equal(isLowStockByRule({stock: 4, stockMinimo: 3}, defaultSettings), false, "Con mínimo propio no rige el umbral.");
-assert.equal(isLowStockByRule({stock: 0, stockMinimo: 0}, {alertasStockBajo: false, umbralStockBajo: 5}), false);
+assert.equal(isLowStockByRule({stock: 4, stockMinimo: 0}), false, "Mínimo 0 con stock 4 no alerta.");
+assert.equal(isLowStockByRule({stock: 4, stockMinimo: 5}), true, "Mínimo 5 con stock 4 alerta.");
+assert.equal(isLowStockByRule({stock: 5, stockMinimo: 5}), true, "Igual al mínimo propio queda marcado.");
+assert.equal(isLowStockByRule({stock: 6, stockMinimo: 5}), false);
+assert.equal(isLowStockByRule({stock: 0, stockMinimo: 5}), false, "Stock 0 es «Sin stock», no stock bajo.");
+assert.equal(getStockLevel({stock: 0, stockMinimo: 0}), "sin_stock");
 
 // Advertencia al cambiar la unidad de un ítem con stock (solo al editar).
 const unitChange = {editing: true, previousUnit: "m", nextUnit: "kg", stockUnit: "kg", stock: 50};
@@ -233,7 +231,7 @@ assert.match(stockSection, /label=\{editingItem \? "Stock actual" : "Stock inici
 // El texto de stock bajo va en el icono "i" junto al título (mismo texto, dinámico), no a la vista.
 assert.match(stockSection, /<h3>Existencias<\/h3><ReportsInfoTip className="inventory-section-tip" label="Cuándo se marca el stock bajo">\{stockHelperText\}<\/ReportsInfoTip>/);
 assert.doesNotMatch(stockSection, /inventory-stock-helper/);
-assert.match(manager, /getInventoryLowStockHelperText\(draft\.stockMinimo, settings\)/);
+assert.match(manager, /getInventoryLowStockHelperText\(draft\.stockMinimo\)/);
 assert.doesNotMatch(manager, /Se marcará como stock bajo al alcanzar el mínimo\./, "Texto antiguo e incompleto retirado.");
 assert.match(stockSection, /\{unitChangeWarning && <p className="inventory-feedback inventory-feedback--notice" role="status">\{unitChangeWarning\}<\/p>\}/);
 assert.match(manager, /getInventoryUnitChangeWarning\(\{[\s\S]*?editing: Boolean\(editingAdapted\)[\s\S]*?previousUnit: editingAdapted\?\.unidad[\s\S]*?nextUnit: draft\.unidad[\s\S]*?stockUnit: draft\.unidadStock[\s\S]*?stock: editingAdapted\?\.stock/);

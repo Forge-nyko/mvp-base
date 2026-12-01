@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  BellRing,
   Building2,
   Check,
   FileUp,
@@ -1209,9 +1208,6 @@ function InventorySection({ businessId, canEdit }) {
   }, [businessId]);
   const submit = async (event) => {
     event.preventDefault();
-    if (!Number.isInteger(Number(form.umbralStockBajo)) || Number(form.umbralStockBajo) < 0) {
-      setError("Ingresa un umbral entero mayor o igual a cero."); return;
-    }
     setSaving(true); setError(""); setSuccess("");
     try {
       setForm(await saveBusinessSettings(businessId, "inventario", { ...form, umbralStockBajo: Number(form.umbralStockBajo) }));
@@ -1220,18 +1216,11 @@ function InventorySection({ businessId, canEdit }) {
     finally { setSaving(false); }
   };
   return (
-    <SectionFrame title="Inventario" description="Controla alertas y el comportamiento del stock del negocio activo.">
+    <SectionFrame title="Inventario" description="Controla el comportamiento del stock del negocio activo. La alerta de stock bajo se define en el stock mínimo de cada producto.">
       {loading ? <LoadingState variant="section" label="Cargando preferencias..." /> : (
         <form onSubmit={submit}>
           <fieldset className="settings-fieldset settings-card settings-toggle-list" disabled={!canEdit || saving}>
             <legend className="sr-only">Preferencias de inventario</legend>
-            <label className="settings-toggle-row">
-              <span><AppIcon icon={BellRing} size={20} /><span><strong>Alertas de stock bajo</strong><small>Avisa cuando un producto alcanza el umbral configurado.</small></span></span>
-              <input type="checkbox" role="switch" checked={form.alertasStockBajo} onChange={(event) => setForm({ ...form, alertasStockBajo: event.target.checked })} />
-            </label>
-            <SettingsField label="Umbral general de stock bajo" hint="La alerta se genera cuando el stock llega a este nivel o baja de él. Si el producto tiene un mínimo individual, ese valor tiene prioridad.">
-              <input type="number" min="0" step="1" value={form.umbralStockBajo} disabled={!form.alertasStockBajo || !canEdit || saving} onChange={(event) => setForm({ ...form, umbralStockBajo: event.target.value })} />
-            </SettingsField>
             <label className="settings-toggle-row">
               <span><AppIcon icon={PackageCheck} size={20} /><span><strong>Permitir stock negativo</strong><small>Al activarlo, las operaciones pueden dejar existencias bajo cero. Si está desactivado, ValoraCloud las bloquea.</small></span></span>
               <input type="checkbox" role="switch" checked={form.permitirStockNegativo} onChange={(event) => setForm({ ...form, permitirStockNegativo: event.target.checked })} />

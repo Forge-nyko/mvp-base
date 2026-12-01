@@ -451,6 +451,12 @@ console.log("OK Plazas: estado por bahía, ocupación, cola de espera y avance")
   assert.equal(home.lowStockAttention([catalog[2]]), null);
   assert.equal(home.lowStockAttention([catalog[4]]), null, "7 con mínimo 5: aún lejos");
   assert.equal(home.lowStockAttention([catalog[3]]).title, "Stock cerca del mínimo", "solo cercanos: no dice «bajo»");
+  // Regla única de inventoryLowStock.mjs: 0 unidades es «Sin stock», aparte del stock bajo (1 hasta el mínimo).
+  const agotado = {tipoItem: "producto", nombre: "Agotado", stock: 0, stockMinimo: 3};
+  assert.equal(home.lowStockItems([agotado])[0].nivel, "sin_stock");
+  assert.equal(home.lowStockAttention([agotado]).title, "Sin stock");
+  assert.equal(home.lowStockAttention([agotado, catalog[0]]).title, "Stock bajo y sin stock en 2 repuestos");
+  assert.equal(home.lowStockItems([catalog[0]])[0].nivel, "bajo");
   assert.match(home.lowStockAttention(Array.from({length: 5}, (_, index) => ({tipoItem: "producto", nombre: `R${index}`, stock: 0, stockMinimo: 1}))).detail,
     /y 2 más$/);
   assert.equal(home.elapsedLabel(0, now), "", "sin antigüedad no se muestra «hace…»");

@@ -13,13 +13,14 @@ import {
   filterInventoryItems,
   followInventoryStockUnit,
   getInventoryStockValue,
+  getInventoryStockLevel,
   isInventoryLowStock,
   parseInventoryNumber,
   resolveInventoryBarcodeScan,
   summarizeInventory,
   validateInventoryDraft,
 } from "../src/domain/inventoryMvp.mjs";
-import { isLowStockByRule } from "../src/domain/inventoryLowStock.mjs";
+import { getStockLevel, isLowStockByRule, isOutOfStockByRule } from "../src/domain/inventoryLowStock.mjs";
 import { getInventoryMetrics } from "../src/domain/reportModel.mjs";
 import {
   INVENTORY_TEMPLATE_COLUMNS,
@@ -303,86 +304,56 @@ function main() {
   assert.equal(isInventoryLowStock(list[1]), false);
   assert.equal(isInventoryLowStock(list[3]), false);
 
-  // summarizeInventory(items, { lowStockSettings }): el mínimo por ítem
-  // manda si está definido; el umbral general solo decide para ítems sin
-  // mínimo propio (mismo criterio que el hint de "Umbral general de stock
-  // bajo" en CompanyConfig).
-  const generalThreshold = (umbralStockBajo) => ({ alertasStockBajo: true, umbralStockBajo });
-  const thresholdCases = [
-    { id: "own-min-low", nombre: "Con mínimo propio, bajo", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 1, stockMinimo: 2, estado: "activo" },
-    { id: "own-min-ok", nombre: "Con mínimo propio, ok pese al umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 10, stockMinimo: 2, estado: "activo" },
-    { id: "no-min-low-by-threshold", nombre: "Sin mínimo propio, bajo por umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 3, stockMinimo: 0, estado: "activo" },
-    { id: "no-min-ok", nombre: "Sin mínimo propio, sobre el umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 20, stockMinimo: 0, estado: "activo" },
-  ];
-  assert.equal(
-    summarizeInventory(thresholdCases).lowStock,
-    1,
-    "sin lowStockSettings, solo el mínimo por ítem cuenta (own-min-low)"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: { alertasStockBajo: false, umbralStockBajo: 5 } }).lowStock,
-    1,
-    "alertasStockBajo desactivado se comporta igual que sin umbral"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: generalThreshold(5) }).lowStock,
-    2,
-    "el umbral general suma ítems sin mínimo propio (no-min-low-by-threshold)"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: generalThreshold(20) }).lowStock,
-    3,
-    "own-min-ok sigue sin contar pese a un umbral general alto: el mínimo por ítem tiene prioridad"
-  );
-
-  // Regla única de stock bajo (isLowStockByRule), la misma que usan
-  // summarizeInventory, isInventoryLowStock y getInventoryMetrics.
-  const rule = (stock, stockMinimo, settings) => isLowStockByRule({ stock, stockMinimo }, settings);
-  // Mínimo propio: stock <= mínimo (el igual cuenta).
-  assert.equal(rule(1, 2), true, "mínimo propio: bajo el mínimo");
-  assert.equal(rule(2, 2), true, "mínimo propio: igual al mínimo cuenta como bajo");
-  assert.equal(rule(3, 2), false, "mínimo propio: sobre el mínimo");
-  // Umbral general: misma comparación stock <= umbral (el igual cuenta).
-  assert.equal(rule(4, 0, generalThreshold(5)), true, "umbral general: bajo el umbral");
-  assert.equal(rule(5, 0, generalThreshold(5)), true, "umbral general: igual al umbral cuenta como bajo, igual que el mínimo");
-  assert.equal(rule(6, 0, generalThreshold(5)), false, "umbral general: sobre el umbral");
-  assert.equal(rule(5, undefined, generalThreshold(5)), true, "stockMinimo ausente usa el umbral general");
-  // El mínimo propio manda sobre el umbral general, en ambos sentidos.
-  assert.equal(rule(10, 2, generalThreshold(20)), false, "mínimo propio bajo manda sobre un umbral general alto");
-  assert.equal(rule(10, 15, generalThreshold(5)), true, "mínimo propio alto manda sobre un umbral general bajo");
-  // alertasStockBajo = false apaga solo el umbral general.
-  const alertsOff = { alertasStockBajo: false, umbralStockBajo: 5 };
-  assert.equal(rule(3, 0, alertsOff), false, "alertas apagadas: sin mínimo propio no hay stock bajo");
-  assert.equal(rule(1, 2, alertsOff), true, "alertas apagadas: el mínimo propio sigue vigente");
-  // Umbral general 0, settings ausentes o incompletos: solo el mínimo propio.
-  assert.equal(rule(0, 0, generalThreshold(0)), false, "umbral general 0 no marca nada");
-  assert.equal(rule(3, 0), false, "sin settings no hay umbral general");
-  assert.equal(rule(3, 0, {}), false, "settings sin umbral no marcan nada");
-  // Mínimo 0 y stock 0: no es bajo por su mínimo (el agotado es otro
-  // evento), pero sí por un umbral general activo.
-  assert.equal(rule(0, 0), false, "mínimo 0 y stock 0 no es stock bajo por su mínimo");
-  assert.equal(rule(0, 0, alertsOff), false, "mínimo 0 y stock 0 con alertas apagadas tampoco");
-  assert.equal(rule(0, 0, generalThreshold(5)), true, "mínimo 0 y stock 0 cuenta por el umbral general activo");
-  // Stock no numérico: no se puede evaluar.
+  // Regla única (inventoryLowStock.mjs): stock bajo solo si stockMinimo > 0 y 0 < stock <= stockMinimo.
+  // Stock 0 es «Sin stock» (estado aparte). Sin umbral general: con mínimo 0 no hay alerta.
+  const stockItem = (id, stock, stockMinimo, extra = {}) => ({ id, nombre: id, tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock, stockMinimo, estado: "activo", ...extra });
+  const rule = (stock, stockMinimo) => isLowStockByRule({ stock, stockMinimo });
+  // Caso reportado: «Producto QA Chile», stock 4 y mínimo 0 → sin alerta.
+  assert.equal(rule(4, 0), false, "mínimo 0 con stock 4 no alerta");
+  assert.equal(rule(4, undefined), false, "mínimo ausente con stock 4 no alerta");
+  assert.equal(rule(4, null), false, "mínimo nulo con stock 4 no alerta");
+  assert.equal(rule(4, 5), true, "mínimo 5 con stock 4 sí alerta");
+  assert.equal(rule(5, 5), true, "igual al mínimo cuenta como bajo");
+  assert.equal(rule(6, 5), false, "sobre el mínimo no alerta");
+  assert.equal(rule(1, 5), true, "un producto con 1 unidad y mínimo 5 es stock bajo");
+  assert.equal(rule(0, 5), false, "stock 0 no es stock bajo: es Sin stock");
+  assert.equal(rule(0, 0), false, "stock 0 y mínimo 0 tampoco");
+  assert.equal(rule(-1, 5), false, "stock negativo tampoco es stock bajo");
   assert.equal(rule(undefined, 2), false, "stock ausente no se marca");
-  assert.equal(rule("abc", 2, generalThreshold(5)), false, "stock no numérico no se marca");
+  assert.equal(rule("abc", 2), false, "stock no numérico no se marca");
+  assert.equal(isLowStockByRule({ stock: 3, stockMinimo: 5 }, { alertasStockBajo: true, umbralStockBajo: 99 }), true, "un umbral general heredado de la configuración no cambia nada");
+  assert.equal(isLowStockByRule({ stock: 4, stockMinimo: 0 }, { alertasStockBajo: true, umbralStockBajo: 5 }), false, "el umbral general (por defecto 5) ya no genera alertas");
+  // Estados: «Sin stock» aparte de «Stock bajo» y «Disponible».
+  assert.equal(getStockLevel({ stock: 0, stockMinimo: 5 }), "sin_stock");
+  assert.equal(getStockLevel({ stock: 4, stockMinimo: 5 }), "stock_bajo");
+  assert.equal(getStockLevel({ stock: 4, stockMinimo: 0 }), "disponible");
+  assert.equal(getStockLevel({ stock: 6, stockMinimo: 5 }), "disponible");
+  assert.equal(getStockLevel({ stock: null, stockMinimo: 5 }), null);
+  assert.equal(isOutOfStockByRule({ stock: 0, stockMinimo: 0 }), true, "sin stock aunque no tenga mínimo");
 
-  // isInventoryLowStock: misma regla, solo para productos activos.
-  assert.equal(isInventoryLowStock(thresholdCases[2]), false, "sin settings, el umbral general no aplica en la fila");
-  assert.equal(isInventoryLowStock(thresholdCases[2], generalThreshold(5)), true, "la fila ahora respeta el umbral general");
-  assert.equal(isInventoryLowStock({ ...thresholdCases[0], tipoItem: "servicio" }, generalThreshold(5)), false, "un servicio nunca tiene stock bajo");
-  assert.equal(isInventoryLowStock({ ...thresholdCases[0], estado: "inactivo" }, generalThreshold(5)), false, "un ítem archivado nunca tiene stock bajo");
-
-  // Los tres puntos de uso coinciden sobre la misma lista y configuración.
-  for (const settings of [undefined, alertsOff, generalThreshold(5), generalThreshold(20)]) {
-    const expected = thresholdCases.filter((item) => isInventoryLowStock(item, settings)).map(({ id }) => id);
-    assert.equal(summarizeInventory(thresholdCases, { lowStockSettings: settings }).lowStock, expected.length);
-    assert.deepEqual(
-      getInventoryMetrics(thresholdCases, { lowStockSettings: settings }).lowStockProducts.map(({ id }) => id),
-      expected,
-      "getInventoryMetrics usa la misma regla que /inventario"
-    );
-  }
+  // Lista, recuadro de resumen, filtro, ficha y Reportes/Inicio comparten la misma regla.
+  const stockCases = [
+    stockItem("qa-chile", 4, 0),
+    stockItem("bajo", 4, 5),
+    stockItem("igual", 5, 5),
+    stockItem("ok", 10, 5),
+    stockItem("agotado-con-minimo", 0, 5),
+    stockItem("agotado-sin-minimo", 0, 0),
+    stockItem("servicio", 1, 5, { tipoItem: "servicio" }),
+    stockItem("archivado", 1, 5, { estado: "inactivo" }),
+  ];
+  const expectedLow = ["bajo", "igual"];
+  assert.deepEqual(stockCases.filter((item) => isInventoryLowStock(item)).map(({ id }) => id), expectedLow, "la lista y el filtro marcan solo los de stock bajo");
+  assert.equal(summarizeInventory(stockCases).lowStock, expectedLow.length, "el recuadro «Stock bajo» cuenta lo mismo");
+  assert.deepEqual(getInventoryMetrics(stockCases).lowStockProducts.map(({ id }) => id), expectedLow, "Reportes e Inicio usan la misma regla");
+  assert.equal(getInventoryStockLevel(stockCases[0]), "disponible", "QA Chile (stock 4, mínimo 0): disponible");
+  assert.equal(getInventoryStockLevel(stockCases[1]), "stock_bajo");
+  assert.equal(getInventoryStockLevel(stockCases[4]), "sin_stock");
+  assert.equal(getInventoryStockLevel(stockCases[5]), "sin_stock");
+  assert.equal(getInventoryStockLevel(stockCases[6]), null, "un servicio no tiene nivel de stock");
+  assert.equal(getInventoryStockLevel(stockCases[7]), null, "un ítem archivado no tiene nivel de stock");
+  // Los alias de ítems adaptados (stockMinimo ausente) siguen la misma regla.
+  assert.equal(isInventoryLowStock({ id: "sin-campo", nombre: "Sin campo", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 4, estado: "activo" }), false);
 
   const headers = mapInventoryHeaders(["TÍPO ÍTEM", "Producto", "Código", "Área", "Categoría", "Medida", "Costo Base", "Margen %", "Precio venta", "Cantidad", "Stock mínimo", "Descripción"]);
   assert.equal(headers.tipoItem, 0);

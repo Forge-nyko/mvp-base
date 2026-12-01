@@ -1,30 +1,32 @@
-// Regla única de "stock bajo" para todo el sistema (decisión del dueño del
-// negocio). Pura y sin dependencias: la usan inventoryMvp.mjs
-// (summarizeInventory, isInventoryLowStock) y reportModel.mjs
-// (getInventoryMetrics). Sólo evalúa el stock: qué ítems participan
-// (producto, activo) lo decide cada llamador.
+// Regla única de "stock bajo" y "sin stock" para todo el sistema (decisión del dueño del negocio). Pura y sin
+// dependencias: la usan inventoryMvp.mjs (lista, recuadro de resumen, filtro y ficha), reportModel.mjs (Reportes e
+// Inicio), el panel del Taller y el módulo veterinario. Solo evalúa el stock; qué ítems participan (producto, activo) lo
+// decide cada llamador.
 //
-// - stockMinimo > 0: bajo cuando stock <= stockMinimo (manda sobre el umbral
-//   general).
-// - stockMinimo 0 o ausente: se usa settings.umbralStockBajo, sólo si
-//   settings.alertasStockBajo no es false y el umbral es mayor que cero.
-// - Ambos se comparan igual: stock <= valor.
-// - alertasStockBajo = false apaga sólo el umbral general, nunca los mínimos
-//   por producto. Sin settings, sólo cuenta el mínimo propio.
-// - Mínimo 0 con stock 0 no es "stock bajo" por su mínimo (el agotado es un
-//   evento aparte); sí puede serlo por el umbral general.
-export function getGeneralLowStockThreshold(settings) {
-  if (!settings || settings.alertasStockBajo === false) return 0;
-  const threshold = Number(settings.umbralStockBajo);
-  return Number.isFinite(threshold) && threshold > 0 ? threshold : 0;
+// - Sin stock: stock actual <= 0. Es un estado aparte, no cuenta como stock bajo.
+// - Stock bajo: stock mínimo > 0 Y 0 < stock actual <= stock mínimo (el igual cuenta).
+// - Disponible: cualquier otro caso. Con stock mínimo 0 o ausente no hay alerta de stock bajo.
+// No existe un umbral general por negocio: la alerta depende solo del mínimo de cada producto.
+export const STOCK_LEVEL = Object.freeze({
+  OUT: "sin_stock",
+  LOW: "stock_bajo",
+  AVAILABLE: "disponible",
+});
+
+// Nivel de un ítem con `stock` y `stockMinimo` numéricos; null si el stock no es un número (dato ausente).
+export function getStockLevel(item) {
+  if (item?.stock === null || item?.stock === undefined || item?.stock === "") return null;
+  const stock = Number(item.stock);
+  if (!Number.isFinite(stock)) return null;
+  if (stock <= 0) return STOCK_LEVEL.OUT;
+  const minimum = Number(item.stockMinimo);
+  return Number.isFinite(minimum) && minimum > 0 && stock <= minimum ? STOCK_LEVEL.LOW : STOCK_LEVEL.AVAILABLE;
 }
 
-export function isLowStockByRule(item, settings) {
-  const stock = Number(item?.stock);
-  if (!Number.isFinite(stock)) return false;
-  const minimum = Number(item?.stockMinimo);
-  const limit = Number.isFinite(minimum) && minimum > 0
-    ? minimum
-    : getGeneralLowStockThreshold(settings);
-  return limit > 0 && stock <= limit;
+export function isLowStockByRule(item) {
+  return getStockLevel(item) === STOCK_LEVEL.LOW;
+}
+
+export function isOutOfStockByRule(item) {
+  return getStockLevel(item) === STOCK_LEVEL.OUT;
 }

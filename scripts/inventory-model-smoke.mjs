@@ -779,7 +779,17 @@ async function main() {
   assert.match(managerSource, /\{item\.tipoItem !== "producto" && <small>\{item\.unidad\}<\/small>\}/);
   assert.match(managerSource, /<th className="inventory-table__price">Precio<\/th><th className="inventory-table__status">Estado<\/th>/);
   assert.doesNotMatch(managerSource, /Ítems activos/);
-  assert.match(managerSource, /lowStockOnly \? filtered\.filter\(\(item\) => isInventoryLowStock\(item, settings\)\) : filtered/);
+  assert.match(managerSource, /lowStockOnly \? filtered\.filter\(\(item\) => isInventoryLowStock\(item\)\) : filtered/);
+  // Un solo helper para lista, ficha, recuadro y filtro: sin umbral general ni configuración del negocio en la pantalla.
+  assert.doesNotMatch(managerSource, /lowStockSettings|DEFAULT_INVENTORY_SETTINGS|setSettings|umbralStockBajo|alertasStockBajo/, "la pantalla de Inventario no depende de un umbral general");
+  assert.match(managerSource, /getInventoryStockLevel\(item\) === "stock_bajo" && <span className="inventory-stock-low">Stock bajo<\/span>/, "la lista marca el stock bajo con el helper compartido");
+  assert.match(managerSource, /getInventoryStockLevel\(item\) === "sin_stock" && <StatusBadge variant="danger">Sin stock<\/StatusBadge>/, "la lista marca Sin stock aparte");
+  assert.match(managerSource, /const stockLevel = isProduct \? getInventoryStockLevel\(adapted\) : null;/, "la ficha usa el mismo nivel");
+  assert.match(managerSource, /stockLevel === "sin_stock" \? "Sin stock" : stockLevel === "stock_bajo" \? "Stock bajo" : "Disponible"/);
+  assert.doesNotMatch(await readFile("src/domain/inventoryLowStock.mjs", "utf8"), /getGeneralLowStockThreshold|settings\./, "el helper no lee configuración del negocio");
+  const companyConfigSource = await readFile("src/features/company/CompanyConfig.jsx", "utf8");
+  assert.doesNotMatch(companyConfigSource, /Umbral general de stock bajo|Alertas de stock bajo/, "Configuración ya no ofrece un umbral general que no se usa");
+  assert.match(companyConfigSource, /Permitir stock negativo/, "el resto de las preferencias de inventario se conserva");
   assert.match(managerSource, /setFilters\(DEFAULT_INVENTORY_FILTERS\);\s*setLowStockOnly\(true\);/, "Activar Stock bajo limpia los demás filtros.");
   assert.match(managerSource, /aria-pressed=\{pressed\}/);
   assert.match(managerSource, /aria-label="Quitar filtro Stock bajo"/);
