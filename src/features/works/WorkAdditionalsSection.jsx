@@ -4,6 +4,7 @@ import LoadingState from "../../components/ui/LoadingState";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {CostField, WorkFormError} from "./WorkCostParts.jsx";
 import WorkAnnulForm from "./WorkAnnulForm.jsx";
+import WorkInfoTip from "./WorkInfoTip.jsx";
 import useWorkFormSubmit from "./useWorkFormSubmit.js";
 import {getWorkAdditionalCatalogPrice} from "../../domain/workModel.mjs";
 import {formatMoney} from "../../utils/formatters.js";
@@ -144,7 +145,8 @@ export default function WorkAdditionalsSection({
         )}
       </div>
       <p className="works-financial-note">
-        Un adicional pendiente de cobro no es ingreso del trabajo: solo se refleja en el balance cuando se incorpore a una Venta confirmada.
+        Un adicional pendiente de cobro no es ingreso del trabajo.
+        <WorkInfoTip label="Cuándo cuenta un adicional como ingreso">Solo se refleja en el balance cuando se incorpore a una Venta confirmada.</WorkInfoTip>
       </p>
 
       {canOperate && !readOnly && (

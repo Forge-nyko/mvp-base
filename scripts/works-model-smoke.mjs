@@ -1037,14 +1037,20 @@ console.log("OK interfaz de trabajos: error de carga separado del vacío (lista 
   assert.ok(listSource.length > 500 && formSource.length > 500 && personCell.length > 100, "los recortes de código existen");
 
   // Lista: encabezado corto con la aclaración visible (no solo hover), también en la tarjeta móvil y en el Tablero.
-  assert.match(costLabel, /Costo acumulado<small className="works-cost-label__note">\{includesSaleMaterials \? "incluye materiales de la Venta" : "sin materiales de la Venta"\}<\/small>/, "rótulo corto y aclaración como texto visible: Lista y Tablero «sin materiales de la Venta», ficha «incluye materiales de la Venta»");
-  assert.doesNotMatch(costLabel, /title=|aria-describedby|onMouse/, "la aclaración no depende del hover");
+  assert.match(costLabel, /Costo acumulado<WorkInfoTip label="Qué incluye el costo acumulado">\{includesSaleMaterials \? SALE_MATERIALS_HELP\.included : SALE_MATERIALS_HELP\.excluded\}<\/WorkInfoTip>/, "solo «Costo acumulado» a la vista y la aclaración de materiales de la Venta en un ⓘ");
+  assert.match(costLabel, /excluded: "No incluye los materiales descontados por la Venta\./, "Lista y Tablero: no incluyen los materiales de la Venta");
+  assert.match(costLabel, /included: "Incluye los materiales descontados por la Venta\./, "ficha: incluye los materiales de la Venta");
+  assert.doesNotMatch(costLabel, /<small|title=|onMouse/, "ya no hay texto auxiliar a la vista ni hover");
   assert.match(listSource, /\{canManage && <th><WorkAccumulatedCostLabel \/><\/th>\}/, "el encabezado de la Lista usa el rótulo compartido");
   assert.match(listSource, /<dt className="erp-meta__label"><WorkAccumulatedCostLabel \/><\/dt>/, "la tarjeta móvil usa el mismo rótulo");
   assert.doesNotMatch(listSource, /<th>Costo acumulado/, "el encabezado largo ya no va en el th");
   assert.match(board, /<dt><WorkAccumulatedCostLabel \/><\/dt>/, "el Tablero usa el mismo rótulo de costo que la Lista");
   assert.match(board, /import WorkAccumulatedCostLabel from "\.\/WorkAccumulatedCostLabel\.jsx"/);
-  assert.match(styles, /\.works-cost-label__note \{[^}]*text-transform: none/, "la aclaración no hereda las mayúsculas del encabezado");
+  assert.match(styles, /\.works-cost-label \.works-info__panel \{[^}]*text-transform: none/, "el panel del ⓘ no hereda las mayúsculas del encabezado");
+  assert.doesNotMatch(page, /setNoteText|noteText/, "la nota vive en NoteForm: la página no referencia un estado de nota que no existe");
+  const infoTip = fs.readFileSync("src/features/works/WorkInfoTip.jsx", "utf8");
+  assert.match(infoTip, /closest\('\[role="dialog"\]'\)\?\.getBoundingClientRect\(\)/, "el panel del ⓘ se acota al diálogo que lo contiene");
+  assert.match(infoTip, /Math\.min\(rect\.left, maxRight - panelWidth\)/);
   // Lista: número TRB sin partirse, sin correo del responsable, prioridad solo si no es Normal.
   assert.match(styles, /\.works-link strong, \.works-number \{ white-space: nowrap; \}/, "el número TRB no se parte");
   assert.match(listSource, /<strong>\{work\.numero\}<\/strong><span>\{work\.titulo\}<\/span>/, "el número TRB va sobre el título");
@@ -1280,7 +1286,7 @@ console.log("OK gasto Material con documento: suma siempre; sin documento se man
   // Textos: plurales, «solo» y «trabajo» en lugar de «proyecto» en lo visible.
   assert.match(commercialSource, /detail\.cotizaciones\.length === 1 \? "1 cotización" : `\$\{detail\.cotizaciones\.length\} cotizaciones`/, "plural de cotización sin armarlo a mano");
   assert.doesNotMatch(page, /cotización\{/, "ningún plural pegado a «cotización»");
-  const visibleSolo = [[additionalsSource, "no es ingreso del trabajo: solo se refleja"], [fs.readFileSync("src/features/works/WorkQuoteSelector.jsx", "utf8"), 'description="Solo se muestran cotizaciones'], [fs.readFileSync("src/features/works/WorkTaskPanel.jsx", "utf8"), ">Solo lectura<"]];
+  const visibleSolo = [[additionalsSource, "Solo se refleja en el balance cuando se incorpore a una Venta confirmada"], [fs.readFileSync("src/features/works/WorkQuoteSelector.jsx", "utf8"), 'description="Solo se muestran cotizaciones'], [fs.readFileSync("src/features/works/WorkTaskPanel.jsx", "utf8"), ">Solo lectura<"]];
   for (const [source, text] of visibleSolo) assert.ok(source.includes(text), `«${text}» va con «solo» sin tilde`);
   assert.doesNotMatch(visibleSolo.map(([source]) => source).join("\n") + page, /[>"=:] ?[Ss]ólo |>Sólo lectura</, "ningún texto visible de works usa «sólo»");
   for (const text of ["Notas del trabajo", "Este trabajo aún no tiene cotizaciones ni ventas vinculadas.", "Costos del trabajo que no pertenecen a una tarea."]) assert.ok((page + board).includes(text), `texto «${text}»`);

@@ -178,7 +178,6 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     navigate({pathname: "/trabajos", search: location.search}, {replace: true, state: {}});
     if (requestedWork) {
       setSelectedWork(requestedWork);
-      setNoteText("");
       setDetailTab("datos");
       loadDetail(requestedWork.id);
     }
@@ -191,7 +190,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     if (view === "board" && !loading && !loadError && boardWorkId) loadBoardDetail(boardWorkId);
   }, [boardWorkId, loadBoardDetail, loadError, loading, view]);
 
-  const openDetail = (work, tab = "datos") => { setSelectedWork(work); setNoteText(""); setDetailTab(tab); loadDetail(work.id); };
+  const openDetail = (work, tab = "datos") => { setSelectedWork(work); setDetailTab(tab); loadDetail(work.id); };
   const refreshWork = async (workId) => {
     const [list, inventoryList] = await Promise.all([listarTrabajos(businessId, {role, currentUserUid}), getInventoryItems(businessId)]); setWorks(list); setInventoryProducts(inventoryList.filter((item) => item.estado === "activo" && item.tipoItem === "producto")); setCatalogItems(inventoryList.filter((item) => item.estado === "activo"));
     const current = list.find((work) => work.id === workId);
@@ -547,7 +546,7 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
           <CostField className="works-cost-field--wide" label="Concepto"><input className="erp-control" maxLength="240" required value={expenseDraft.concepto} onChange={(event) => setExpenseDraft((current) => ({...current, concepto: event.target.value}))} placeholder="Ej.: compra de conectores" /></CostField>
           <CostField label="Monto"><CostMoneyInput currency={currency} locale={businessLocale} min="0.01" max="999999999999.99" step="0.01" required value={expenseDraft.monto} onChange={(event) => setExpenseDraft((current) => ({...current, monto: event.target.value}))} placeholder="0" /></CostField>
           <CostField label="Tipo de gasto"><select className="erp-control" value={expenseDraft.categoria} onChange={(event) => setExpenseDraft((current) => ({...current, categoria: event.target.value}))}>{WORK_EXPENSE_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}{category.classification === "INDIRECTO" ? " · indirecto" : " · directo"}</option>)}</select></CostField>
-          {materialExpenseExcluded && <Notice variant="info" className="works-cost-field--wide">Este trabajo ya tiene materiales de inventario, así que un gasto de tipo Material sin documento no suma al costo: se deja fuera para no contar dos veces el mismo material. Si el material sale de bodega, regístralo en Materiales. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma.</Notice>}
+          {materialExpenseExcluded && <div className="works-cost-field--wide works-notice-tip"><Notice variant="info">Un gasto de tipo Material sin documento no suma al costo de este trabajo.</Notice><WorkInfoTip label="Por qué no suma este gasto">Este trabajo ya tiene materiales de inventario, así que ese gasto se deja fuera para no contar dos veces el mismo material. Si el material sale de bodega, regístralo en Materiales. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma.</WorkInfoTip></div>}
           {!scoped && <TaskCostSelect tasks={tasks} value={expenseDraft.tareaId} onChange={(tareaId) => setExpenseDraft((current) => ({...current, tareaId}))} />}
           {canManage && <CostField label="Responsable del gasto" optional><select className="erp-control" value={expenseDraft.responsableDelGastoUid} onChange={(event) => setExpenseDraft((current) => ({...current, responsableDelGastoUid: event.target.value}))}><option value="">Sin responsable específico</option>{members.map((member) => <option key={member.uid} value={member.uid}>{getWorkMemberIdentity(member)}</option>)}</select></CostField>}
           <CostField label="Fecha"><input className="erp-control" type="date" required value={expenseDraft.fecha} onChange={(event) => setExpenseDraft((current) => ({...current, fecha: event.target.value}))} /></CostField>

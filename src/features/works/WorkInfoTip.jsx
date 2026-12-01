@@ -50,7 +50,13 @@ export default function WorkInfoTip({children, className = "", label}) {
   const toggle = () => {
     if (!open && buttonRef.current) {
       const rect = buttonRef.current.getBoundingClientRect();
-      const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - PANEL_WIDTH - EDGE));
+      // Dentro de un diálogo (la ficha, los costos) el panel se acota al borde del diálogo y no solo
+      // al de la ventana; mismo criterio que ReportsInfoTip.
+      const bounds = buttonRef.current.closest('[role="dialog"]')?.getBoundingClientRect();
+      const minLeft = Math.max(EDGE, (bounds?.left ?? 0) + EDGE);
+      const maxRight = Math.min(window.innerWidth, bounds?.right ?? window.innerWidth) - EDGE;
+      const panelWidth = Math.min(PANEL_WIDTH, window.innerWidth - 2 * EDGE);
+      const left = Math.max(minLeft, Math.min(rect.left, maxRight - panelWidth));
       setPosition({left, top: rect.bottom + 6});
     }
     setOpen((value) => !value);
