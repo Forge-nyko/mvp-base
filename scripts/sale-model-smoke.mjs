@@ -466,4 +466,6 @@ const newDetailCss = detailStyles.slice(detailStyles.indexOf("/* Detalle histór
 assert.ok(newDetailCss.length > 500);
 assert.doesNotMatch(newDetailCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "sin colores literales");
 assert.doesNotMatch(newDetailCss, /--color-(brand-[6-9]00|dark-)/, "sin colores de marca fijos ni dark-* como color");
+assert.doesNotMatch(saleClient, /Snapshot histórico/, "el detalle de venta no muestra jerga técnica");
+assert.equal((saleClient.match(/Datos del cliente al momento de la venta/g) || []).length, 2, "la nota del cliente histórico dice qué es");
 console.log("OK detalle de venta: estructura, sin estado de cobro y CSS sólo con tokens");

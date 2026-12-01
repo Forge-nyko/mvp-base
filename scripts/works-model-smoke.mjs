@@ -883,13 +883,13 @@ assert.match(rules, /match \/trabajos\/\{trabajoId\}/); assert.match(rules, /mat
 assert.match(backend, /workCounters/); assert.match(backend, /workCreateRequests/); assert.match(backend, /workTaskRequests/); assert.match(backend, /workCostRequests/); assert.match(backend, /requireBusinessAccess/);
 assert.match(backend, /runTransaction[\s\S]*transaction\.get\(counterRef\)[\s\S]*transaction\.set\(counterRef/);
 assert.match(page, /ResponsiveDialog/); assert.doesNotMatch(page, /window\.confirm|actorUid/); assert.match(page, /<WorkProjectBoard/); assert.doesNotMatch(page, /function WorkBoard\(|<WorkBoard |TaskSection/, "el tablero ya no muestra tarjetas de proyectos ni la sección de tareas de la ficha"); assert.match(page, /Historial del trabajo/); assert.match(page, /FinancialSection/); assert.match(board, /No tienes tareas asignadas/);
-assert.match(page, /\+ Nuevo cliente/); assert.match(page, /openCreateClient/); assert.match(page, /No hay otros miembros activos en tu negocio/); assert.doesNotMatch(page, /hasAdditionalMembers|editingWork \|\| hasAdditionalMembers/); assert.match(page, /<legend>Equipo</); assert.match(page, /participanteUids: draft\.participanteUids\.includes\(member\.uid\)|draft\.participanteUids\.includes\(member\.uid\)/);
+assert.match(page, /\+ Nuevo cliente/); assert.match(page, /openCreateClient/); assert.match(page, /No hay otros miembros activos en tu negocio/); assert.doesNotMatch(page, /hasAdditionalMembers|editingWork \|\| hasAdditionalMembers/); assert.match(page, /<legend>Equipo<WorkInfoTip/); assert.match(page, /participanteUids: draft\.participanteUids\.includes\(member\.uid\)|draft\.participanteUids\.includes\(member\.uid\)/);
 assert.match(page, /Responsable principal/); assert.match(page, /Equipo adicional/); assert.match(page, /Sin integrantes/); assert.doesNotMatch(page, /<Field[^>]+label="Número"/);
 assert.match(page, /member\.uid === currentUserUid && member\.estado === "activo"/); assert.match(page, /responsableUid: currentMember\?\.uid \|\| ""/);
-assert.match(page, /label="Cotización asociada" error=/); assert.match(page, /<WorkQuoteSelector/); assert.match(page, /getEligibleWorkQuoteOptions/);
+assert.match(page, /label="Cotización asociada" labelId="work-field-cotizacion" tip=\{WORK_FORM_HELP\.cotizacion\} error=/); assert.match(page, /<WorkQuoteSelector/); assert.match(page, /getEligibleWorkQuoteOptions/);
 const quoteSelector = fs.readFileSync("src/features/works/WorkQuoteSelector.jsx", "utf8");
 assert.match(quoteSelector, /Sin cotización asociada/); assert.doesNotMatch(quoteSelector, /firebase|firestore|getDocs|httpsCallable|onSnapshot/i);
-assert.match(page, /label="Descripción" error=/); assert.match(page, /label="Cliente">/); assert.match(page, /label="Responsable">/); assert.match(page, /label="Inicio planificado" error=/); assert.match(page, /label="Término planificado" error=/); assert.match(page, /Completado el/);
+assert.match(page, /label="Descripción" error=/); assert.match(page, /label="Cliente" labelId=/); assert.match(page, /label="Responsable" labelId=/); assert.match(page, /label="Inicio planificado" labelId="work-field-inicio" tip=\{WORK_FORM_HELP\.fechas\} error=/); assert.match(page, /label="Término planificado" labelId="work-field-termino" tip=\{WORK_FORM_HELP\.fechas\} error=/); assert.match(page, /Completado el/);
 assert.match(page, /Escribe un nombre breve para identificar el trabajo/); assert.match(page, /Describe el requerimiento o lo informado por el cliente/); assert.match(page, /El número TRB y el estado Pendiente se asignarán automáticamente\./);
 assert.doesNotMatch(page, /Nueva cotización/); assert.doesNotMatch(page, /fecha de ingreso se asignarán automáticamente/);
 assert.match(styles, /works-form-automatic-note/); assert.match(styles, /@media\(min-width:768px\)[\s\S]*works-form-dialog \.responsive-dialog__body/);
@@ -916,14 +916,50 @@ assert.doesNotMatch(page, /Costos \/ ingreso|<dt>Rentabilidad<\/dt>|<th>Avance<\
 assert.match(page, /El costo histórico de/);
 assert.match(backend, /agregarSubtareaTrabajoHandler/); assert.match(backend, /actualizarSubtareaTrabajoHandler/); assert.match(backend, /eliminarSubtareaTrabajoHandler/); assert.match(backend, /tareaId: taskId/);
 assert.match(styles, /works-detail-disclosure\[open\]/); assert.match(styles, /works-commercial-list[\s\S]*grid-template-columns/);
-// Ficha por pestañas: cabecera siempre visible, componente compartido <Tabs>, formulario con "Más detalles" cerrado.
+// Ficha por pestañas: cabecera siempre visible, componente compartido <Tabs>, formulario sin desplegable (todos los campos visibles).
 assert.match(page, /import \{TabPanel, Tabs\} from "\.\.\/components\/ui\/Tabs"/); assert.match(page, /Trabajar en el tablero/); assert.doesNotMatch(page, /import MoreActionsMenu/, "WorksPage ya no usa el menú ⋯ (solo lo usa la tarjeta del Tablero)");
 assert.match(page, /const WORK_DETAIL_TABS = Object\.freeze\(\[\s*\{id: "datos", label: "Datos"\},\s*\{id: "comercial", label: "Comercial"\},\s*\{id: "balance", label: "Balance"\},\s*\{id: "notas", label: "Notas e historial"\},\s*\]\)/);
 assert.match(page, /const \[detailTab, setDetailTab\] = useState\("datos"\)/); assert.match(page, /setDetailTab\("datos"\);\s*loadDetail\(requestedWork\.id\)/); assert.match(page, /const openDetail = \(work, tab = "datos"\) => \{[^}]*setDetailTab\(tab\)/, "la ficha abre en Datos salvo que se pida otra pestaña (Cerrados abre en Balance)");
 assert.ok(page.indexOf('<div className="works-detail-header">') < page.indexOf("<WorkSummary work={selectedWork}") && page.indexOf("<WorkSummary work={selectedWork}") < page.indexOf("<Tabs className="), "la cabecera (estado, acciones y franja) va antes y fuera de las pestañas");
-assert.match(page, /<details className="works-more-details" open=\{moreDetailsOpen\}/); assert.match(page, /useState\(false\);\s*const \[detailTab/);
-assert.ok(page.indexOf("<summary>Más detalles</summary>") < page.indexOf('label="Descripción" error='), "Descripción vive dentro de Más detalles");
-assert.ok(page.indexOf('<FormSection title="Planificación">') < page.indexOf('label="Inicio planificado" error=') && page.indexOf('label="Inicio planificado" error=') < page.indexOf('label="Término planificado" error=') && page.indexOf('label="Término planificado" error=') < page.indexOf("<summary>Más detalles</summary>"), "Inicio y Término planificados van juntos dentro de Planificación (inicio primero) y fuera de Más detalles");
+assert.doesNotMatch(page, /works-more-details|Más detalles|moreDetailsOpen|setMoreDetailsOpen/, "el formulario ya no tiene el desplegable «Más detalles»");
+assert.doesNotMatch(styles, /works-more-details/, "sin estilos del desplegable");
+{
+  const info = page.indexOf('<FormSection title="Información">'), plan = page.indexOf('<FormSection title="Planificación">');
+  const order = ['label="Nombre"', 'label="Cotización asociada"', 'label="Cliente"', 'label="Descripción"'].map((label) => page.indexOf(label, info));
+  assert.ok(order.every((index, position) => index > info && index < plan && (position === 0 || index > order[position - 1])), "Información: Nombre, Cotización asociada, Cliente y Descripción (justo después de Cliente), todos visibles");
+  const planning = ['label="Responsable"', "<legend>Equipo", 'label="Prioridad"', 'label="Inicio planificado"', 'label="Término planificado"'].map((label) => page.indexOf(label, plan));
+  assert.ok(planning.every((index) => index > plan), "Planificación conserva Responsable, Equipo, Prioridad y las dos fechas");
+  assert.ok(page.indexOf('label="Término planificado"') < page.indexOf("</form>") && page.indexOf('label="Descripción"') < page.indexOf("</form>"));
+  // Ayudas ⓘ (WorkInfoTip) en lugar de la frase gris; teclado y toque los da el propio componente.
+  assert.doesNotMatch(page, /Responsable: quien responde por el trabajo\. Equipo: quienes participan\./, "la frase gris se reemplaza por ⓘ");
+  for (const [key, text] of [
+    ["cotizacion", "Al vincularla, el trabajo toma el cliente, los materiales descontados y los ingresos de la venta para calcular el balance. Una vez guardado el trabajo con cotización, no se puede cambiar."],
+    ["cliente", "A quién se le hace el trabajo. Si hay cotización, viene de ella."],
+    ["responsable", "Quien responde por el trabajo."],
+    ["equipo", "Quienes participan además del responsable."],
+    ["prioridad", "Marca qué tan importante es el trabajo. Se muestra como etiqueta si no es Normal y permite filtrar la lista."],
+    ["fechas", "Fechas estimadas, opcionales. Se ven en la ficha y, al cerrar el trabajo, se compara el plazo planificado con la duración real."],
+  ]) assert.ok(page.includes(`${key}: "${text}"`), `texto del ⓘ de ${key}`);
+  for (const labelId of ["cotizacion", "cliente", "responsable", "prioridad", "inicio", "termino"]) assert.match(page, new RegExp(`labelId="work-field-${labelId}" tip=\{WORK_FORM_HELP\.`), `${labelId} lleva ⓘ`);
+  assert.match(page, /<legend>Equipo<WorkInfoTip label="Qué es Equipo">\{WORK_FORM_HELP\.equipo\}<\/WorkInfoTip><\/legend>/);
+  // El botón ⓘ no va dentro de un <label> (sería el control etiquetado): con tip el campo es un grupo con aria-labelledby.
+  assert.match(page, /if \(!tip\) return <label className=/);
+  assert.match(page, /<div className=\{`erp-field \$\{className\}`\} role="group" aria-labelledby=\{labelId\}>/);
+  for (const labelId of ["cliente", "responsable", "prioridad", "inicio", "termino"]) assert.match(page, new RegExp(`aria-labelledby="work-field-${labelId}"`), `el control de ${labelId} se nombra por su etiqueta`);
+  // Lo que dicen las ayudas es cierto: la prioridad no ordena (la lista va por actualización) y las fechas no generan alertas de atraso.
+  const workService = fs.readFileSync("src/services/workService.js", "utf8");
+  assert.match(workService, /sort\(\(left, right\) => String\(right\.actualizadoEn/, "la lista se ordena por última actualización, no por prioridad");
+  assert.doesNotMatch(fs.readFileSync("src/domain/workModel.mjs", "utf8"), /overdue|atrasad|vencid[ao]s? ?\(/i, "no hay alertas de atraso por fechas");
+  assert.match(fs.readFileSync("src/domain/workModel.mjs", "utf8"), /filters\.prioridad && filters\.prioridad !== "todas" && work\.prioridad !== filters\.prioridad/, "la prioridad filtra la lista");
+  assert.match(page, /const showsPriority = \(value\) => Boolean\(value\) && value !== "normal"/, "la prioridad se ve como etiqueta si no es Normal");
+  assert.match(fs.readFileSync("src/features/works/WorkClosedProjects.jsx", "utf8"), /getWorkDurationSummary\(work\)/, "al cerrar se compara plazo planificado y duración real");
+  // El panel del ⓘ se acota al diálogo (no se corta ni abre scroll horizontal).
+  const tip = fs.readFileSync("src/features/works/WorkInfoTip.jsx", "utf8");
+  assert.match(tip, /closest\('\[role="dialog"\]'\)/);
+  assert.match(tip, /Math\.min\(window\.innerWidth, bounds\?\.right \?\? window\.innerWidth\) - EDGE/);
+  assert.match(styles, /\.works-info__panel \{[^}]*position: fixed/);
+  assert.match(styles, /\.works-info__panel\[hidden\] \{ display: none; \}/, "cerrado no ocupa lugar");
+}
 {
   const datos = page.slice(page.indexOf('id="datos" idPrefix'), page.indexOf('id="comercial" idPrefix'));
   assert.doesNotMatch(datos, /Término planificado/, "Datos no repite el término que ya muestra la franja");
@@ -1086,27 +1122,25 @@ console.log("OK interfaz de trabajos: error de carga separado del vacío (lista 
   assert.match(formSource, /\{saving \? "Guardando\.\.\." : editingWork \? "Guardar cambios" : "Crear trabajo"\}/);
   assert.doesNotMatch(formSource, /Crear proyecto|identificar el proyecto|del proyecto\./, "el formulario dice trabajo");
   assert.doesNotMatch(formSource, /Opcional|optional/, "el formulario ya no rotula «Opcional»");
-  assert.match(page, /function Field\(\{children, className = "", error, label, required\}\)/);
+  assert.match(page, /function Field\(\{children, className = "", error, label, labelId, required, tip\}\)/);
   assert.match(formSource, /label="Nombre" required error=\{fieldErrors\.titulo\}/, "el nombre es obligatorio y se marca con asterisco");
   assert.equal((formSource.match(/ required[ >]/g) || []).length, 2, "solo Nombre y Prioridad (la validación del modelo) llevan asterisco");
-  assert.match(formSource, /<p className="works-form-help">Responsable: quien responde por el trabajo\. Equipo: quienes participan\.<\/p>/);
-  assert.ok(formSource.indexOf('<p className="works-form-help">') > formSource.indexOf('<FormSection title="Planificación">') && formSource.indexOf('<p className="works-form-help">') < formSource.indexOf('label="Responsable">'), "la ayuda va al inicio de Planificación");
   const footerStart = formSource.indexOf("footer={"), formBodyStart = formSource.indexOf('<form id="work-form"');
   assert.ok(footerStart > 0 && footerStart < formBodyStart, "el pie va fuera del cuerpo con scroll");
   assert.match(formSource.slice(footerStart, formBodyStart), /\{!editingWork && <p className="works-form-automatic-note">El número TRB y el estado Pendiente se asignarán automáticamente\.<\/p>\}<Button type="button" variant="secondary"[\s\S]*?>Cancelar<\/Button>/, "la nota fija va en el pie, sobre los botones");
   assert.doesNotMatch(formSource.slice(formBodyStart), /works-form-automatic-note/, "ya no se desplaza con el formulario");
   assert.match(styles, /\.works-form-automatic-note \{[^}]*flex: 1 0 100%/, "la nota ocupa su propia línea sobre los botones");
   // Fechas: el término no puede ser anterior al inicio; la validación del formulario ya existía y el backend también la tiene.
-  assert.match(formSource, /<Field label="Término planificado" error=\{fieldErrors\.fechaPrevista\}>/, "el error del término se muestra junto al campo");
+  assert.match(formSource, /<Field label="Término planificado" labelId="work-field-termino" tip=\{WORK_FORM_HELP\.fechas\} error=\{fieldErrors\.fechaPrevista\}>/, "el error del término se muestra junto al campo");
   assert.match(formSource, /updateDraft\("fechaInicio", event\.target\.value\); setFieldErrors\(\(current\) => \(\{\.\.\.current, fechaPrevista: ""\}\)\);/, "al corregir el inicio se limpia el error del término");
   assert.doesNotMatch(formSource, /type="date"[^>]*\smin=/, "sin min nativo: bloquearía el envío antes del mensaje del formulario");
-  assert.match(page, /if \(errors\.descripcion\) setMoreDetailsOpen\(true\);/, "Más detalles solo se abre por la descripción");
+  assert.match(formSource, /label="Descripción" error=\{fieldErrors\.descripcion\}/, "el error de la descripción se muestra junto al campo, siempre visible");
   assert.match(backend, /fechaPrevista < fechaInicio[\s\S]{0,160}La fecha de término no puede ser anterior a la fecha de inicio/, "el backend valida el orden de las fechas");
   // Cotización: completa el cliente y bloquea su cambio; guardar sin nombre muestra el error junto al campo.
   assert.match(page, /setDraft\(\(current\) => \(\{\.\.\.current, cotizacionId, clienteId: option\?\.quote\.clienteId \|\| ""\}\)\)/);
-  assert.match(formSource, /<select className="erp-control" disabled=\{Boolean\(draft\.cotizacionId\)\} value=\{draft\.clienteId\}/);
+  assert.match(formSource, /<select className=\{`erp-control\$\{draft\.cotizacionId \? " works-control--locked" : ""\}`\} aria-labelledby="work-field-cliente" disabled=\{Boolean\(draft\.cotizacionId\)\} value=\{draft\.clienteId\}/);
   assert.equal(getWorkDraftErrors(input({titulo: "  "})).titulo, "Ingresa un título.");
-  assert.match(page, /function Field[^\n]*\{error && <small className="works-field-error">\{error\}<\/small>\}/);
+  assert.equal((page.slice(page.indexOf("function Field("), page.indexOf("function FormSection")).match(/\{error && <small className="works-field-error">\{error\}<\/small>\}/g) || []).length, 2, "el error del campo se muestra con y sin ayuda ⓘ");
 }
 console.log("OK ajustes de pantalla: rótulo de costo, Lista a 1280 px, menú ⋯ del Tablero y formulario de trabajo");
 
@@ -1282,6 +1316,17 @@ console.log("OK gasto Material con documento: suma siempre; sin documento se man
   assert.match(detailSource, /<div className="works-detail-body">\s*<Tabs className="works-detail-tabs"/, "las pestañas y sus paneles comparten un bloque para que el sticky abarque todos los paneles");
   assert.match(styles, /\.works-detail-tabs \{[^}]*position: sticky; top: 0;/, "las pestañas quedan fijas bajo el título del diálogo");
   assert.match(styles, /\.works-detail-tabs \{[^}]*background: var\(--color-surface-panel\)/, "con fondo propio, para que el contenido no se vea detrás");
+
+  assert.match(styles, /\.works-detail-tabs \{[^}]*box-shadow: var\(--shadow-cover-above\)/, "el fondo de la barra cubre el relleno superior del diálogo");
+  assert.match(styles, /\.works-detail-tabs \{[^}]*z-index: var\(--z-sticky\)/, "la barra queda sobre el contenido de los paneles");
+  // Cliente fijado por la cotización asociada: solo lectura, con la nota y el número real.
+  assert.match(page, /works-control--locked/, "el cliente fijado por la cotización se ve como solo lectura");
+  // Crear (la cotización se puede cambiar o quitar): "Para cambiarlo, cambia o quita la cotización". Editar con vínculo
+  // comercial (el selector queda bloqueado, commercialLinkLocked): no hay cómo cambiarla, así que la nota no lo sugiere.
+  assert.match(page, /Viene de la cotización \{linkedQuoteNumber\}\{commercialLinkLocked \? " y no se puede cambiar una vez creado el trabajo\." : "\. Para cambiarlo, cambia o quita la cotización\."\}/);
+  assert.match(page, /<WorkQuoteSelector currencyCode=\{currencyCode\} disabled=\{commercialLinkLocked\}/, "la nota de edición se apoya en el mismo bloqueo que el selector de cotización");
+  assert.match(page, /const linkedQuoteNumber = quotes\.find\(\(quote\) => quote\.id === draft\.cotizacionId\)\?\.numero/);
+  assert.match(styles, /\.works-form \.works-control--locked:disabled \{[^}]*cursor: not-allowed/);
 
   // Textos: plurales, «solo» y «trabajo» en lugar de «proyecto» en lo visible.
   assert.match(commercialSource, /detail\.cotizaciones\.length === 1 \? "1 cotización" : `\$\{detail\.cotizaciones\.length\} cotizaciones`/, "plural de cotización sin armarlo a mano");

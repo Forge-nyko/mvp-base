@@ -36,6 +36,17 @@ import {formatMoney} from "../utils/formatters.js";
 import "../features/works/works.css";
 import useBusinessFormat from "../hooks/useBusinessFormat";
 
+// Ayudas ⓘ del formulario de trabajo. Cada una describe lo que la pantalla hace de verdad: la prioridad es una etiqueta y un
+// filtro (no ordena la lista ni el tablero) y las fechas no generan alertas de atraso.
+const WORK_FORM_HELP = Object.freeze({
+  cotizacion: "Al vincularla, el trabajo toma el cliente, los materiales descontados y los ingresos de la venta para calcular el balance. Una vez guardado el trabajo con cotización, no se puede cambiar.",
+  cliente: "A quién se le hace el trabajo. Si hay cotización, viene de ella.",
+  responsable: "Quien responde por el trabajo.",
+  equipo: "Quienes participan además del responsable.",
+  prioridad: "Marca qué tan importante es el trabajo. Se muestra como etiqueta si no es Normal y permite filtrar la lista.",
+  fechas: "Fechas estimadas, opcionales. Se ven en la ficha y, al cerrar el trabajo, se compara el plazo planificado con la duración real.",
+});
+
 const EMPTY_WORK = Object.freeze({titulo: "", descripcion: "", clienteId: "", cotizacionId: "", responsableUid: "", participanteUids: [], estado: "pendiente", prioridad: "normal", fechaInicio: "", fechaPrevista: ""});
 const NEW_CLIENT_VALUE = "__new_client__";
 const EMPTY_FILE = Object.freeze({tareas: [], notas: [], historial: [], vinculos: [], cotizaciones: [], ventas: [], gastos: [], horasHombre: [], materiales: [], adicionales: []});
@@ -115,7 +126,6 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   const [cancelWork, setCancelWork] = useState(null);
   const [pendingState, setPendingState] = useState(null);
   const [waitReason, setWaitReason] = useState("");
-  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [detailTab, setDetailTab] = useState("datos");
 
   const load = useCallback(async () => {
@@ -232,6 +242,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     const selectedSale = sales.find((sale) => sale.id === selectedQuote?.ventaId);
     return selectedQuote ? [{quote: selectedQuote, sale: selectedSale}, ...eligible] : eligible;
   }, [draft.cotizacionId, editingWork?.id, quotes, sales]);
+  const linkedQuoteNumber = quotes.find((quote) => quote.id === draft.cotizacionId)?.numero || "asociada";
   const commercialLinkLocked = Boolean(editingWork && (editingWork.cotizacionId || editingWork.cotizacionesVinculadas || editingWork.ventasVinculadas));
   const teamCandidates = members.filter((member) => member.uid !== draft.responsableUid);
   const updateDraft = (field, value) => { setDraft((current) => ({...current, [field]: value})); setFieldErrors((current) => ({...current, [field]: ""})); };
@@ -246,10 +257,9 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     setDraft(buildQuickWorkCreationPayload({...EMPTY_WORK, responsableUid: currentMember?.uid || ""}));
     setFieldErrors({});
     createRequestRef.current = createWorkRequestId();
-    setMoreDetailsOpen(false);
     setFormOpen(true);
   };
-  const openEdit = (work) => { if (isWorkOperationalReadOnly(work)) return; setSelectedWork(null); setEditingWork(work); setDraft({titulo: work.titulo, descripcion: work.descripcion, clienteId: work.clienteId, cotizacionId: work.cotizacionId, responsableUid: work.responsableUid, participanteUids: work.participanteUids, estado: work.estado, prioridad: work.prioridad, fechaInicio: work.fechaInicio, fechaPrevista: work.fechaPrevista}); setFieldErrors({}); setMoreDetailsOpen(false); setFormOpen(true); };
+  const openEdit = (work) => { if (isWorkOperationalReadOnly(work)) return; setSelectedWork(null); setEditingWork(work); setDraft({titulo: work.titulo, descripcion: work.descripcion, clienteId: work.clienteId, cotizacionId: work.cotizacionId, responsableUid: work.responsableUid, participanteUids: work.participanteUids, estado: work.estado, prioridad: work.prioridad, fechaInicio: work.fechaInicio, fechaPrevista: work.fechaPrevista}); setFieldErrors({}); setFormOpen(true); };
   const selectQuote = (cotizacionId) => {
     const option = quoteOptions.find(({quote}) => quote.id === cotizacionId);
     setDraft((current) => ({...current, cotizacionId, clienteId: option?.quote.clienteId || ""}));
@@ -265,7 +275,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   };
 
   const save = async (event) => {
-    event.preventDefault(); const payload = editingWork ? draft : buildQuickWorkCreationPayload(draft); const errors = getWorkDraftErrors(payload); setFieldErrors(errors); if (errors.descripcion) setMoreDetailsOpen(true); if (Object.keys(errors).length) return;
+    event.preventDefault(); const payload = editingWork ? draft : buildQuickWorkCreationPayload(draft); const errors = getWorkDraftErrors(payload); setFieldErrors(errors); if (Object.keys(errors).length) return;
     setSaving(true); setError("");
     try {
       let workId = editingWork?.id;
@@ -345,26 +355,20 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
         <FormSection title="Información">
           <div className="works-form-grid">
             <Field className="works-field--wide" label="Nombre" required error={fieldErrors.titulo}><input autoFocus className="erp-control" maxLength="180" placeholder="Escribe un nombre breve para identificar el trabajo" value={draft.titulo} onChange={(event) => updateDraft("titulo", event.target.value)} /></Field>
-            <Field className="works-field--wide" label="Cotización asociada" error={fieldErrors.cotizacionId}><WorkQuoteSelector currencyCode={currencyCode} disabled={commercialLinkLocked} loading={loading} onChange={selectQuote} options={quoteOptions} value={draft.cotizacionId} /></Field>
-            <Field className="works-field--wide" label="Cliente"><select className="erp-control" disabled={Boolean(draft.cotizacionId)} value={draft.clienteId} onChange={selectClient}><option value="">Sin cliente</option>{clients.map((client) => <option key={client.clienteId} value={client.clienteId}>{client.nombreRazonSocial} · {client.rut}</option>)}{!draft.cotizacionId && <option value={NEW_CLIENT_VALUE}>+ Nuevo cliente</option>}</select></Field>
+            <Field className="works-field--wide" label="Cotización asociada" labelId="work-field-cotizacion" tip={WORK_FORM_HELP.cotizacion} error={fieldErrors.cotizacionId}><WorkQuoteSelector currencyCode={currencyCode} disabled={commercialLinkLocked} loading={loading} onChange={selectQuote} options={quoteOptions} value={draft.cotizacionId} /></Field>
+            <Field className="works-field--wide" label="Cliente" labelId="work-field-cliente" tip={WORK_FORM_HELP.cliente}><select className={`erp-control${draft.cotizacionId ? " works-control--locked" : ""}`} aria-labelledby="work-field-cliente" disabled={Boolean(draft.cotizacionId)} value={draft.clienteId} onChange={selectClient} aria-describedby={draft.cotizacionId ? "work-client-locked-note" : undefined}><option value="">Sin cliente</option>{clients.map((client) => <option key={client.clienteId} value={client.clienteId}>{client.nombreRazonSocial} · {client.rut}</option>)}{!draft.cotizacionId && <option value={NEW_CLIENT_VALUE}>+ Nuevo cliente</option>}</select>{draft.cotizacionId && <small id="work-client-locked-note" className="works-form-help">Viene de la cotización {linkedQuoteNumber}{commercialLinkLocked ? " y no se puede cambiar una vez creado el trabajo." : ". Para cambiarlo, cambia o quita la cotización."}</small>}</Field>
+            <Field className="works-field--wide" label="Descripción" error={fieldErrors.descripcion}><textarea className="erp-control" rows="2" maxLength="5000" placeholder="Describe el requerimiento o lo informado por el cliente" value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} /></Field>
           </div>
         </FormSection>
         <FormSection title="Planificación">
-          <p className="works-form-help">Responsable: quien responde por el trabajo. Equipo: quienes participan.</p>
           <div className="works-form-grid">
-            <Field label="Responsable"><select className="erp-control" value={draft.responsableUid} onChange={selectPrincipal}><option value="">Sin responsable</option>{members.map((member) => <option key={member.uid} value={member.uid}>{editingWork ? getWorkMemberIdentity(member) : getWorkMemberOptionLabel(member, currentUserUid)}</option>)}</select></Field>
-            <Field label="Prioridad" required error={fieldErrors.prioridad}><select className="erp-control" value={draft.prioridad} onChange={(event) => updateDraft("prioridad", event.target.value)}>{WORK_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
-            <fieldset className="works-participants works-field--wide"><legend>Equipo</legend>{teamCandidates.length ? <div>{teamCandidates.map((member) => <label key={member.uid} className="ui-checkbox"><input className="ui-checkbox__input" type="checkbox" checked={draft.participanteUids.includes(member.uid)} onChange={(event) => updateDraft("participanteUids", event.target.checked ? [...draft.participanteUids, member.uid] : draft.participanteUids.filter((uid) => uid !== member.uid))} /><span className="ui-checkbox__label">{getWorkMemberIdentity(member)}</span></label>)}</div> : <p className="works-empty-line">No hay otros miembros activos en tu negocio</p>}</fieldset>
-            <Field label="Inicio planificado" error={fieldErrors.fechaInicio}><input className="erp-control" type="date" value={draft.fechaInicio} onChange={(event) => { updateDraft("fechaInicio", event.target.value); setFieldErrors((current) => ({...current, fechaPrevista: ""})); }} /></Field>
-            <Field label="Término planificado" error={fieldErrors.fechaPrevista}><input className="erp-control" type="date" value={draft.fechaPrevista} onChange={(event) => updateDraft("fechaPrevista", event.target.value)} /></Field>
+            <Field label="Responsable" labelId="work-field-responsable" tip={WORK_FORM_HELP.responsable}><select className="erp-control" aria-labelledby="work-field-responsable" value={draft.responsableUid} onChange={selectPrincipal}><option value="">Sin responsable</option>{members.map((member) => <option key={member.uid} value={member.uid}>{editingWork ? getWorkMemberIdentity(member) : getWorkMemberOptionLabel(member, currentUserUid)}</option>)}</select></Field>
+            <Field label="Prioridad" labelId="work-field-prioridad" tip={WORK_FORM_HELP.prioridad} required error={fieldErrors.prioridad}><select className="erp-control" aria-labelledby="work-field-prioridad" value={draft.prioridad} onChange={(event) => updateDraft("prioridad", event.target.value)}>{WORK_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
+            <fieldset className="works-participants works-field--wide"><legend>Equipo<WorkInfoTip label="Qué es Equipo">{WORK_FORM_HELP.equipo}</WorkInfoTip></legend>{teamCandidates.length ? <div>{teamCandidates.map((member) => <label key={member.uid} className="ui-checkbox"><input className="ui-checkbox__input" type="checkbox" checked={draft.participanteUids.includes(member.uid)} onChange={(event) => updateDraft("participanteUids", event.target.checked ? [...draft.participanteUids, member.uid] : draft.participanteUids.filter((uid) => uid !== member.uid))} /><span className="ui-checkbox__label">{getWorkMemberIdentity(member)}</span></label>)}</div> : <p className="works-empty-line">No hay otros miembros activos en tu negocio</p>}</fieldset>
+            <Field label="Inicio planificado" labelId="work-field-inicio" tip={WORK_FORM_HELP.fechas} error={fieldErrors.fechaInicio}><input className="erp-control" aria-labelledby="work-field-inicio" type="date" value={draft.fechaInicio} onChange={(event) => { updateDraft("fechaInicio", event.target.value); setFieldErrors((current) => ({...current, fechaPrevista: ""})); }} /></Field>
+            <Field label="Término planificado" labelId="work-field-termino" tip={WORK_FORM_HELP.fechas} error={fieldErrors.fechaPrevista}><input className="erp-control" aria-labelledby="work-field-termino" type="date" value={draft.fechaPrevista} onChange={(event) => updateDraft("fechaPrevista", event.target.value)} /></Field>
           </div>
         </FormSection>
-        <details className="works-more-details" open={moreDetailsOpen} onToggle={(event) => setMoreDetailsOpen(event.currentTarget.open)}>
-          <summary>Más detalles</summary>
-          <div className="works-form-grid">
-            <Field className="works-field--wide" label="Descripción" error={fieldErrors.descripcion}><textarea className="erp-control" rows="2" maxLength="5000" placeholder="Describe el requerimiento o lo informado por el cliente" value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} /></Field>
-          </div>
-        </details>
       </form>
     </ResponsiveDialog>
 
@@ -739,7 +743,13 @@ function CommercialFile({canManage, detail, loading, navigate, onLinkQuote}) {
 }
 
 function Filter({children, label, onChange, value}) { return <label className="erp-field"><span className="erp-field__label">{label}</span><select className="erp-control" value={value} onChange={(event) => onChange(event.target.value)}>{children}</select></label>; }
-function Field({children, className = "", error, label, required}) { return <label className={`erp-field ${className}`}><span className="erp-field__label">{label}{required ? " *" : ""}</span>{children}{error && <small className="works-field-error">{error}</small>}</label>; }
+// Con `tip` el campo lleva un ⓘ (WorkInfoTip) junto a la etiqueta. Un botón dentro de un <label> pasaría a ser el control
+// etiquetado y dejaría el campo sin nombre, así que con ayuda el campo es un grupo: la etiqueta es un <span> con `labelId` y
+// el control se enlaza con aria-labelledby (lo pone quien llama) al texto de la etiqueta, sin el botón.
+function Field({children, className = "", error, label, labelId, required, tip}) {
+  if (!tip) return <label className={`erp-field ${className}`}><span className="erp-field__label">{label}{required ? " *" : ""}</span>{children}{error && <small className="works-field-error">{error}</small>}</label>;
+  return <div className={`erp-field ${className}`} role="group" aria-labelledby={labelId}><span className="erp-field__label works-field-label"><span id={labelId}>{label}{required ? " *" : ""}</span><WorkInfoTip label={`Qué es ${label}`}>{tip}</WorkInfoTip></span>{children}{error && <small className="works-field-error">{error}</small>}</div>;
+}
 function FormSection({children, title}) { return <section className="works-form-section"><h3>{title}</h3>{children}</section>; }
 function DetailDisclosure({children, defaultOpen = false, summary, title}) { return <details className="works-detail-disclosure" open={defaultOpen || undefined}><summary><span><strong>{title}</strong><small>{summary}</small></span></summary><div className="works-detail-disclosure__content">{children}</div></details>; }
 function taskLabel(tasks, taskId) { return taskId ? tasks.find((task) => task.id === taskId)?.titulo || "Tarea no disponible" : "General"; }

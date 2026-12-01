@@ -54,7 +54,7 @@ function InlineSaleClientSelector({clients, disabled, onChange, originalSnapshot
             <strong className="sale-client__name">{display.nombreRazonSocial}</strong>
             <span>{display.identificadorFiscalTipo || "Identificación fiscal"} {display.identificadorFiscalValor || display.rut || "no informada"}</span>
             <span>{display.personaContacto || display.email || "Sin contacto informado"}</span>
-            {historical && <em className="sale-context-client__snapshot">Snapshot histórico conservado</em>}
+            {historical && <em className="sale-context-client__snapshot">Datos del cliente al momento de la venta</em>}
           </div>
           {!disabled && <Button ref={changeRef} type="button" variant="secondary" className="sale-client__change" onClick={() => setChanging(true)}>Cambiar cliente</Button>}
         </div>
@@ -139,7 +139,7 @@ function DialogSaleClientSelector({clients, disabled, onChange, originalSnapshot
               <span>{display.identificadorFiscalTipo || "Identificación fiscal"} {display.identificadorFiscalValor || display.rut || "no informada"}</span>
               <span>{display.personaContacto || display.email || "Sin contacto informado"}</span>
             </div>
-            {historical && <em className="sale-context-client__snapshot">Snapshot histórico conservado</em>}
+            {historical && <em className="sale-context-client__snapshot">Datos del cliente al momento de la venta</em>}
           </>
         ) : <p>Selecciona un cliente activo.</p>}
       </div>

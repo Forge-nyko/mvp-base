@@ -39,7 +39,7 @@ La cabecera de la ficha queda fija: estado, Editar, Cambiar estado, un menú de 
 - Un proyecto completado se ve en solo lectura.
 
 ### 3.3 Formulario de crear y editar
-Visibles: Nombre, Cotización asociada (compacta), Cliente, Responsable, Equipo (selector múltiple), Prioridad y Término planificado. "Descripción" e "Inicio planificado" van en una sección "Más detalles", cerrada por defecto. Los miembros sin nombre se muestran con su correo.
+Todos los campos están siempre visibles (1-dic-2026: se quitó el desplegable "Más detalles"; su único campo era la Descripción). Sección **Información**: Nombre, Cotización asociada (compacta), Cliente y Descripción (justo después de Cliente). Sección **Planificación**: Responsable, Equipo (selector múltiple), Prioridad, Inicio planificado y Término planificado. La frase gris "Responsable: quien responde por el trabajo. Equipo: quienes participan." se reemplazó por un ⓘ (`WorkInfoTip`, accesible por teclado y por toque, con el panel acotado al diálogo) junto a Cotización asociada, Cliente, Responsable, Equipo, Prioridad y las dos fechas. Los textos describen el comportamiento real: la prioridad es una etiqueta (visible si no es Normal) y un filtro de la lista, **no** ordena la lista ni el tablero; las fechas son estimadas y opcionales, se ven en la ficha y al cerrar el trabajo se compara el plazo planificado con la duración real, pero **no** generan alertas de atraso. Con ⓘ el campo es un grupo con `aria-labelledby` (un botón dentro de un `<label>` dejaría el control sin nombre). Solo cliente; sin cambios de datos, reglas ni Functions. Los miembros sin nombre se muestran con su correo.
 
 ## 4. Reglas de negocio (cerradas)
 

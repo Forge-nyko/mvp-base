@@ -300,6 +300,10 @@
   --shadow-sm: 0 1px 3px color-mix(in srgb, var(--color-text-strong) 6%, transparent);
   --shadow-md: 0 10px 28px color-mix(in srgb, var(--color-text-strong) 9%, transparent);
   --shadow-lg: 0 20px 48px color-mix(in srgb, var(--color-text-strong) 12%, transparent);
+  /* --shadow-cover-above: no es una sombra visible; es un relleno de un solo color (sin desenfoque) que prolonga hacia
+     arriba el fondo de una barra sticky para cubrir el relleno del contenedor con scroll (el sticky se detiene
+     debajo de ese relleno y el contenido asomaría por el hueco). El contenedor lo recorta en su borde. */
+  --shadow-cover-above: 0 calc(var(--space-4) * -1) 0 var(--color-surface-panel);
 
   /* Shell */
   --shell-sidebar-width: 248px;
