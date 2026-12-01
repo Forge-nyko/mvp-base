@@ -19,6 +19,12 @@ function themeKey() {
   return `${root.getAttribute("data-theme") || ""}|${root.getAttribute("data-palette") || ""}`;
 }
 
+// Grafito = data-theme="dark" + data-palette="graphite". Los gráficos con
+// colores fijos en JS lo usan para leer tokens solo en esa variante.
+export function isGraphitePalette() {
+  return typeof document !== "undefined" && document.documentElement.getAttribute("data-palette") === "graphite";
+}
+
 export default function useCssTokenColors(tokenNames) {
   const activeTheme = useSyncExternalStore(subscribe, themeKey, () => "");
   const key = tokenNames.join("|");

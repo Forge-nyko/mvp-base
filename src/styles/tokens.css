@@ -529,7 +529,9 @@
 :root[data-theme="dark"][data-palette="graphite"] {
     --color-surface-canvas: #0a0a0a;
     --color-surface-panel: #111111;
-    --color-surface-subtle: #0e0e0e;
+    /* Cajas interiores de una tarjeta (usan --color-surface-subtle): en
+       grafito van en la superficie elevada, no por debajo de la tarjeta. */
+    --color-surface-subtle: #161616;
     --color-surface-raised: #161616;
     --color-surface-hover: #1f1f1f;
     --color-surface-selected: #12261d;
@@ -560,6 +562,12 @@
     --color-surface-brand: #0c1f17;
     --color-focus: #34d399;
     --color-text-on-strong: #0a0a0a;
+
+    /* Segundo color de las series (compras/gasto): azul claro, distinto del
+       esmeralda de ventas y ganancia. Lo leen las tarjetas, la línea de
+       Compré, las leyendas y las barras de Compras. */
+    --color-data-expense: #60a5fa;
+    --color-text-expense: #93c5fd;
 
     --color-data-paid: #6ee7b7;
     --color-data-cost-materials: #34d399;

@@ -3256,6 +3256,20 @@
   white-space: nowrap;
 }
 
+/* Desglose de Ganancia (BreakdownTable): no tiene <thead>; la etiqueta de cada fila es un
+   <th scope="row">. Sin esto heredaba el estilo de cabecera de columna (fondo, línea inferior
+   marcada) y la banda cubría solo la columna izquierda. Aquí se ve como una celda normal. */
+.reports-detail-grid .reports-top-list-table tbody th {
+  background: transparent;
+  border-bottom: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-default);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  padding: 8px 9px;
+  text-transform: none;
+}
+
 /* R6: la fila resalta al pasar el cursor, para seguirla de punta a punta. */
 .reports-top-list-table tbody tr:hover > td,
 .reports-top-list-table tbody tr:hover > th {
