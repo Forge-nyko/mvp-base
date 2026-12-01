@@ -784,7 +784,7 @@ function ItemDetail({ acquisitions, acquisitionsState, areas, cannotWrite, categ
       <Detail label="Tipo" value={getInventoryTypeLabel(adapted.tipoItem)} />
       <Detail label="Área" value={getInventoryAreaLabel(adapted, areas)} />
       <Detail label="Categoría" value={getInventoryCategoryLabel(adapted, categories)} />
-      <Detail label="Unidad" value={adapted.unidad} />
+      <Detail label="Unidad de medida" value={adapted.unidad} />
     </>},
     {id: "costos", title: "Costos y precio", fields: isProduct ? <>
       <Detail label="Costo neto" value={formatBusinessAmount(adapted.costoBase)} />

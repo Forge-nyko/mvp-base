@@ -252,6 +252,21 @@ assert.equal((form.match(/Origen de compra/gi) || []).length, 2, "Solo el títul
 assert.match(closing, /type="date" value=\{draft\.fechaCompraReferencia\}/);
 assert.doesNotMatch(form, /proveedorId/, "El proveedor sigue siendo texto libre.");
 
+// «Unidad de medida» en el formulario y en la ficha (el documento de cotización conserva «Unidad»).
+assert.match(await readFile(new URL("../src/features/inventory/UnitSelector.jsx", import.meta.url), "utf8"), /<label htmlFor=\{id\}>Unidad de medida<\/label>/);
+assert.match(manager, /<Detail label="Unidad de medida" value=\{adapted\.unidad\} \/>/);
+assert.doesNotMatch(manager, /<Detail label="Unidad" /);
+assert.match(await readFile(new URL("../src/domain/quoteDocument.mjs", import.meta.url), "utf8"), /header: "Unidad"/, "el documento de cotización sigue con «Unidad»");
+// El título del historial de adquisiciones mide lo mismo que los demás títulos de sección de la ficha.
+{
+  const inventoryCss = await readFile(new URL("../src/features/inventory/inventory.css", import.meta.url), "utf8");
+  const sectionTitle = inventoryCss.match(/\.inventory-detail-section h3 \{([^}]*)\}/)[1];
+  const acquisitionTitle = inventoryCss.match(/\.inventory-acquisition-history h3 \{([^}]*)\}/)[1];
+  for (const property of [/font-size: var\(--font-size-sm\)/, /color: var\(--color-text-strong\)/]) {
+    assert.match(sectionTitle, property);
+    assert.match(acquisitionTitle, property, "Historial de adquisiciones usa el tamaño de los títulos de sección");
+  }
+}
 // Una sola unidad: no queda el selector "Unidad de inventario" y la de stock sigue a la unidad.
 assert.equal((manager.match(/<UnitSelector/g) || []).length, 1, "Un solo selector de unidad.");
 assert.doesNotMatch(manager, /Unidad de inventario/);
