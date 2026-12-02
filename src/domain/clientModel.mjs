@@ -24,6 +24,8 @@ export const CLIENT_STATUSES = Object.freeze(["activo", "archivado"]);
 
 // Eliminación permanente (SPEC 001, enmienda 2026-12-01): solo OWNER y ADMIN, y solo un cliente sin historial.
 // Esto solo orienta la interfaz: la autoridad real es la Function eliminarCliente.
+// En la interfaz la persona escribe el nombre exacto del cliente (isClientDeleteConfirmed). La palabra
+// «permanente» ya no se le pide: es solo el protocolo con la Function eliminarCliente, que la sigue exigiendo.
 export const CLIENT_DELETE_CONFIRMATION_WORD = "permanente";
 const CLIENT_DELETE_ROLES = new Set(["OWNER", "ADMIN"]);
 
@@ -31,8 +33,12 @@ export function canDeleteClients(role) {
   return CLIENT_DELETE_ROLES.has(String(role || "").toUpperCase());
 }
 
-export function isClientDeleteConfirmed(value) {
-  return String(value ?? "").trim().toLowerCase() === CLIENT_DELETE_CONFIRMATION_WORD;
+// Coincide con el nombre del cliente ignorando mayúsculas y espacios en los extremos. Sin nombre no hay
+// confirmación posible.
+export function isClientDeleteConfirmed(value, clientName) {
+  const expected = String(clientName ?? "").trim().toLowerCase();
+  if (!expected) return false;
+  return String(value ?? "").trim().toLowerCase() === expected;
 }
 
 // Historial de la ficha (Function obtenerHistorialCliente). Solo presentación: lo que bloquea el borrado

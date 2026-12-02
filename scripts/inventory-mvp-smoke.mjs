@@ -23,8 +23,11 @@ import {
 import { getStockLevel, isLowStockByRule, isOutOfStockByRule } from "../src/domain/inventoryLowStock.mjs";
 import { getInventoryMetrics } from "../src/domain/reportModel.mjs";
 import {
+  INVENTORY_HEADER_ALIASES,
   INVENTORY_TEMPLATE_COLUMNS,
   MAX_LOCAL_INVENTORY_ROWS,
+  analyzeInventoryHeaders,
+  buildHeaderAliasLookup,
   markInventoryImportRowsExempt,
   buildInventoryImportBatchRequestId,
   confirmLocalInventoryImport,
@@ -394,6 +397,138 @@ function main() {
   assert.ok(exemptionRows[1].warnings.some((warning) => /columna de IVA se ignora/.test(warning)));
   assert.equal(exemptionRows[0].warnings.some((warning) => /columna de IVA/.test(warning)), false);
   assert.equal(mapInventoryHeaders(["Exento IVA"]).exentoIva, 0);
+
+  // «Forzar refresco» de referencias de mercado confirma con un diálogo de la app, con el mismo texto que antes.
+  {
+    const marketSource = readFileSync(new URL("../src/features/references/MarketPriceReferencesView.jsx", import.meta.url), "utf8");
+    assert.doesNotMatch(marketSource, /(?:window|globalThis)\.confirm\(/, "referencias de mercado no usa confirm() nativo");
+    assert.match(marketSource, /const handleRefresh = \(\) => setRefreshConfirmOpen\(true\);/);
+    assert.match(marketSource, /Los precios guardados todavía están vigentes \(hasta 24 horas\)\. ¿Deseas forzar una nueva búsqueda en Google Shopping\? Gasta una búsqueda de tu cuota\./);
+    assert.match(marketSource, /Estos precios se acaban de buscar\. ¿Deseas buscar otra vez en Google Shopping\? Gasta una búsqueda de tu cuota\./);
+    assert.match(marketSource, /const confirmRefresh = \(\) => \{\s*setRefreshConfirmOpen\(false\);\s*load\(\{ mode: "force" \}\);/, "solo al confirmar se fuerza la búsqueda");
+  }
+
+  // Alias de encabezados: tabla normalizada (sin tildes, minúsculas, sin espacios dobles), solo coincidencia exacta.
+  {
+    const aliasCases = {
+      costoBase: ["Costo neto", "Costo unitario", "Costo", "Precio de compra", "Precio compra", "COSTO  NETO", "  costo-unitario "],
+      margenDeseado: ["Recargo", "Recargo %", "Margen %", "RECARGO"],
+      precioManual: ["Precio", "Precio venta", "Precio de venta", "PVP", "pvp"],
+      stock: ["Cantidad", "Cant.", "Existencias", "CANT."],
+      codigoSolicitado: ["Código", "SKU", "Código interno", "CÓDIGO  INTERNO"],
+      nombre: ["Producto", "Ítem", "ÍTEM", "Descripción corta", "descripcion   corta"],
+      unidad: ["Unidad", "UM", "um"],
+    };
+    for (const [field, labels] of Object.entries(aliasCases)) {
+      for (const label of labels) {
+        assert.equal(mapInventoryHeaders(["x", label])[field], 1, `«${label}» debe mapear a ${field}`);
+      }
+    }
+    // Solo coincidencia exacta: nada de adivinar por parecido o por prefijo.
+    for (const label of ["Costos", "Costo total", "Costo de venta", "Precio costo", "Precios", "Recargos", "Margen bruto", "PVP sugerido", "Cant", "Cantidades", "Unidades", "Código de proveedor", "Productos", "Descripción larga", "U.M.", "UMA"]) {
+      const indexes = mapInventoryHeaders([label]);
+      assert.deepEqual(Object.values(indexes).filter((index) => index >= 0), [], `«${label}» no debe mapear a ningún campo`);
+    }
+    // «Descripción» sola sigue siendo la descripción; «Descripción corta» es el nombre.
+    const description = mapInventoryHeaders(["Descripción corta", "Descripción"]);
+    assert.equal(description.nombre, 0);
+    assert.equal(description.descripcion, 1);
+    // «Código» y «Código de barras» no se confunden.
+    const codes = mapInventoryHeaders(["Código de barras", "Código"]);
+    assert.equal(codes.codigoBarras, 0);
+    assert.equal(codes.codigoSolicitado, 1);
+
+    // La tabla no asigna un mismo alias a dos campos; si lo hiciera, el alias se descarta del mapa.
+    assert.deepEqual(buildHeaderAliasLookup(INVENTORY_HEADER_ALIASES).conflicts, [], "la tabla de alias no tiene alias ambiguos");
+    const conflicting = buildHeaderAliasLookup({ costoBase: ["precio", "costo"], precioManual: ["Precio", "pvp"] });
+    assert.deepEqual(conflicting.conflicts, ["precio"]);
+    assert.equal(conflicting.lookup.has("precio"), false, "un alias ambiguo no se mapea");
+    assert.equal(conflicting.lookup.get("costo"), "costoBase");
+    assert.equal(analyzeInventoryHeaders(["Precio", "PVP"], conflicting.lookup).indexes.precioManual, 1, "solo el alias no ambiguo mapea");
+
+    // Dos columnas del archivo para el mismo campo: ambiguo, no se mapea ninguna ni se adivina.
+    const twoCosts = analyzeInventoryHeaders(["Nombre", "Costo", "Costo neto", "Precio"]);
+    assert.equal(twoCosts.indexes.costoBase, -1);
+    assert.equal(twoCosts.indexes.nombre, 0);
+    assert.equal(twoCosts.indexes.precioManual, 3);
+    assert.deepEqual(twoCosts.ambiguous, [{ field: "costoBase", headers: ["Costo", "Costo neto"] }]);
+    assert.equal(analyzeInventoryHeaders(["Costo", "costo"]).indexes.costoBase, -1, "dos columnas iguales también son ambiguas");
+    assert.deepEqual(analyzeInventoryHeaders(["Costo neto"]).ambiguous, []);
+
+    // De punta a punta con encabezados de otro sistema: costo, recargo, precio y stock entran al borrador.
+    const aliasRows = transformInventorySpreadsheetRows([
+      ["Ítem", "SKU", "UM", "Costo neto", "Recargo %", "PVP", "Cant."],
+      ["Cable UTP", "CAB-01", "metro", 1000, 35, 1500, 40],
+    ]);
+    assert.equal(aliasRows[0].draft.nombre, "Cable UTP");
+    assert.equal(aliasRows[0].draft.codigoSolicitado, "CAB-01");
+    assert.equal(aliasRows[0].draft.unidad, "metro");
+    assert.equal(aliasRows[0].draft.costoBase, 1000);
+    assert.equal(aliasRows[0].draft.margenDeseado, 35);
+    assert.equal(aliasRows[0].draft.precioManual, 1500);
+    // Sin columna Tipo el tipo queda por elegir (error de tipo), pero lo mapeado llega intacto.
+    assert.equal(aliasRows[0].draft.stock, 0, "sin tipo producto el stock no se toma");
+    const aliasProduct = transformInventorySpreadsheetRows([
+      ["Tipo", "Producto", "Marca", "Modelo", "Costo", "Existencias"],
+      ["producto", "Switch 8p", "TP-Link", "SG108", 20000, 7],
+    ]);
+    assert.equal(aliasProduct[0].draft.stock, 7);
+    assert.equal(aliasProduct[0].draft.costoBase, 20000);
+
+    // Columnas no reconocidas que hablan de IVA o de valor bruto: solo se avisa; el cálculo no cambia.
+    {
+      const taxRows = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo neto", "Costo con IVA", "Precio con IVA", "Valor bruto", "Activa", "Costo c/IVA"],
+        ["servicio", "Visita", "hora", 1000, 1190, 1500, 1190, "sí", 1190],
+      ]);
+      const taxWarnings = taxRows[0].warnings;
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Costo con IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Precio con IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Valor bruto». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Costo c/IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.equal(taxWarnings.filter((warning) => warning.startsWith("Se ignoró la columna")).length, 4, "«Activa» contiene «iva» pero no es la palabra IVA");
+      // Solo avisa: el costo sigue siendo el de la columna reconocida y no hay errores nuevos.
+      assert.equal(taxRows[0].draft.costoBase, 1000);
+      assert.equal(taxRows[0].draft.precioManual, "");
+      assert.equal(Object.keys(taxRows[0].fieldErrors).length, 0);
+      const withoutTax = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo neto", "Activa", "Archivado"],
+        ["servicio", "Visita", "hora", 1000, "sí", "no"],
+      ]);
+      assert.equal(withoutTax[0].warnings.some((warning) => warning.startsWith("Se ignoró la columna")), false);
+      // Una columna de IVA reconocida («IVA») conserva su aviso propio y no se duplica con este.
+      const knownTax = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo", "IVA"],
+        ["producto", "Cable", "unidad", 1000, 19],
+      ]);
+      assert.equal(knownTax[0].warnings.some((warning) => warning.startsWith("Se ignoró la columna")), false);
+      assert.ok(knownTax[0].warnings.some((warning) => /columna de IVA se ignora/.test(warning)));
+      // Sin columna de costo reconocida se dice sin inventar una.
+      const noCost = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo con IVA"],
+        ["servicio", "Visita", "hora", 1190],
+      ]);
+      assert.ok(noCost[0].warnings.includes("Se ignoró la columna «Costo con IVA». No hay una columna de costo reconocida; el costo debe ser un valor neto (sin IVA)."));
+      assert.ok(noCost[0].fieldErrors.costoBase, "el costo faltante sigue marcándose como error");
+      // La advertencia llega a todas las filas.
+      const manyRows = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo", "Costo con IVA"],
+        ["servicio", "A", "hora", 10, 12],
+        ["servicio", "B", "hora", 20, 24],
+      ]);
+      assert.deepEqual(manyRows.map((row) => row.warnings.length), [1, 1]);
+      assert.deepEqual(analyzeInventoryHeaders(["Costo", "Valor bruto"]).ignoredTaxHeaders, ["Valor bruto"]);
+    }
+
+    // Columnas ambiguas: el campo queda sin valor y cada fila lo advierte (nunca se elige una al azar).
+    const ambiguousRows = transformInventorySpreadsheetRows([
+      ["Tipo", "Nombre", "Unidad", "Costo", "Costo neto"],
+      ["servicio", "Visita", "hora", 100, 200],
+    ]);
+    assert.equal(ambiguousRows[0].draft.costoBase, "", "con dos columnas de costo no se toma ninguna");
+    assert.ok(ambiguousRows[0].fieldErrors.costoBase, "el costo faltante se marca como error");
+    assert.ok(ambiguousRows[0].warnings.some((warning) => /Varias columnas podrían ser Costo base \(Costo, Costo neto\)/.test(warning)));
+  }
 
   const formattedImportRows = transformInventorySpreadsheetRows([
     ["tipo", "nombre", "codigo", "area", "categoria", "unidad", "costo_base", "margen", "precio_manual", "stock", "stock_minimo", "descripcion"],

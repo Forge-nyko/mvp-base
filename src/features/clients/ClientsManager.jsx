@@ -20,7 +20,6 @@ import {SkeletonCards, SkeletonRegion, SkeletonTable} from "../../components/ui/
 import StatusBadge from "../../components/ui/StatusBadge";
 import {getRouteMeta} from "../../app/navigation";
 import {
-  CLIENT_DELETE_CONFIRMATION_WORD,
   canDeleteClients,
   isClientDeleteConfirmed,
   matchesClientSearch,
@@ -237,11 +236,11 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget || deleting || !isClientDeleteConfirmed(deleteConfirmation)) return;
+    if (!deleteTarget || deleting || !isClientDeleteConfirmed(deleteConfirmation, deleteTarget.nombreRazonSocial)) return;
     setDeleting(true);
     setDeleteError("");
     try {
-      await eliminarCliente(businessId, deleteTarget.clienteId, deleteConfirmation);
+      await eliminarCliente(businessId, deleteTarget.clienteId, deleteConfirmation, deleteTarget.nombreRazonSocial);
       setFeedback(`Cliente eliminado permanentemente. Su ${fiscalLabel} quedó libre.`);
       setFeedbackIsError(false);
       setDeleteTarget(null);
@@ -564,7 +563,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
               type="button"
               variant="danger"
               loading={deleting}
-              disabled={!isClientDeleteConfirmed(deleteConfirmation)}
+              disabled={!isClientDeleteConfirmed(deleteConfirmation, deleteTarget?.nombreRazonSocial)}
               onClick={confirmDelete}
             >
               {deleting ? "Eliminando..." : "Eliminar permanentemente"}
@@ -587,7 +586,7 @@ function ClientsManager({businessId, canCreateQuotes = false, countryCode = "CL"
             Si lo tiene, solo se puede archivar.
           </p>
           <label className="erp-field provider-delete__field">
-            <span>Para confirmar, escribe <strong>{CLIENT_DELETE_CONFIRMATION_WORD}</strong></span>
+            <span>Para confirmar, escribe el nombre del cliente: <strong>{deleteTarget?.nombreRazonSocial}</strong></span>
             <input
               className="erp-control"
               type="text"

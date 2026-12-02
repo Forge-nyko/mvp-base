@@ -86,13 +86,15 @@ export function validateWorkExpenseEvidenceSelection(file, existingCount = 0) {
   return {ok: true, reason: ""};
 }
 
+// `label` es el nombre corto (desgloses, listas); `optionLabel` es solo el texto del desplegable «Tipo de gasto», con
+// un ejemplo para que se entienda. Ninguno de los dos se guarda: se guarda `value`, y `classification` no cambia.
 export const WORK_EXPENSE_CATEGORIES = Object.freeze([
-  {value: "MATERIAL", label: "Material", classification: "DIRECTO"},
-  {value: "MANO_DE_OBRA", label: "Mano de obra", classification: "DIRECTO"},
-  {value: "OPERATIVO", label: "Operativo", classification: "DIRECTO"},
-  {value: "SERVICIO_EXTERNO", label: "Servicio externo", classification: "DIRECTO"},
-  {value: "ADMINISTRATIVO", label: "Administrativo", classification: "INDIRECTO"},
-  {value: "OTRO", label: "Otro", classification: "DIRECTO"},
+  {value: "MATERIAL", label: "Material", optionLabel: "Material · compras de insumos", classification: "DIRECTO"},
+  {value: "MANO_DE_OBRA", label: "Mano de obra", optionLabel: "Mano de obra · pagos de personal", classification: "DIRECTO"},
+  {value: "OPERATIVO", label: "Operativo", optionLabel: "Operativo · bencina, colación, peajes", classification: "DIRECTO"},
+  {value: "SERVICIO_EXTERNO", label: "Servicio externo", optionLabel: "Servicio externo · subcontratos", classification: "DIRECTO"},
+  {value: "ADMINISTRATIVO", label: "Administrativo", optionLabel: "Administrativo · gastos generales", classification: "INDIRECTO"},
+  {value: "OTRO", label: "Otro", optionLabel: "Otro", classification: "DIRECTO"},
 ]);
 
 export const WORK_STATUSES = Object.freeze([

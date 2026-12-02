@@ -19,13 +19,18 @@ export const INVENTORY_TEMPLATE_COLUMNS = Object.freeze([
   "exento_iva", "margen", "precio_manual", "stock", "stock_minimo", "descripcion",
 ]);
 
-const HEADER_ALIASES = Object.freeze({
+// Tabla de alias de encabezados (campo del borrador → encabezados que se reconocen). Se compara el encabezado
+// normalizado (sin tildes, en minúsculas, sin espacios dobles; «_» y «-» cuentan como espacio) contra el alias
+// normalizado: solo coincidencia exacta, nunca por parecido. Reglas de ambigüedad (ver buildHeaderAliasLookup y
+// analyzeInventoryHeaders): un alias que aparezca en dos campos no se mapea, y si dos columnas del archivo
+// corresponden al mismo campo tampoco se mapea ninguna.
+export const INVENTORY_HEADER_ALIASES = Object.freeze({
   tipoItem: ["tipo", "tipo item", "tipo de item", "clasificacion", "clase"],
-  nombre: ["nombre", "item", "producto", "servicio", "nombre producto"],
+  nombre: ["nombre", "item", "producto", "servicio", "nombre producto", "descripcion corta"],
   codigoSolicitado: ["codigo", "sku", "codigo interno", "referencia"],
   areaPropuesta: ["area", "familia"],
   categoriaPropuesta: ["categoria", "subcategoria"],
-  unidad: ["unidad", "medida", "unidad medida"],
+  unidad: ["unidad", "medida", "unidad medida", "um"],
   marca: ["marca", "fabricante"],
   modelo: ["modelo"],
   codigoBarras: ["codigo barras", "codigo de barras", "barcode", "ean", "upc"],
@@ -33,10 +38,11 @@ const HEADER_ALIASES = Object.freeze({
   // para advertir que se ignora. La exención va en su propia columna.
   tasaImpuestoCompra: ["iva", "iva compra", "impuesto", "tasa impuesto"],
   exentoIva: ["exento", "exento iva", "exento de iva", "exentoiva"],
-  costoBase: ["costo", "costo base", "costo_base", "costo unitario", "precio compra"],
-  margenDeseado: ["margen", "margen %", "margen deseado"],
-  precioManual: ["precio", "precio venta", "precio de venta", "precio_manual"],
-  stock: ["stock", "cantidad", "existencia", "existencias"],
+  costoBase: ["costo", "costo base", "costo_base", "costo neto", "costo unitario", "precio compra", "precio de compra"],
+  // margenDeseado es el «Recargo» porcentual del modelo (ver el mensaje de validación del Recargo).
+  margenDeseado: ["margen", "margen %", "margen deseado", "recargo", "recargo %"],
+  precioManual: ["precio", "precio venta", "precio de venta", "precio_manual", "pvp"],
+  stock: ["stock", "cantidad", "cant.", "existencia", "existencias"],
   stockMinimo: ["stock minimo", "stock_minimo", "minimo"],
   descripcion: ["descripcion", "detalle", "observacion"],
 });
@@ -71,17 +77,67 @@ function normalizeHeader(value) {
   return normalizeInventoryText(value).replace(/[_-]+/g, " ");
 }
 
+const HEADER_FIELD_LABELS = Object.freeze({
+  tipoItem: "Tipo", nombre: "Nombre", codigoSolicitado: "Código", areaPropuesta: "Área", categoriaPropuesta: "Categoría",
+  unidad: "Unidad", marca: "Marca", modelo: "Modelo", codigoBarras: "Código de barras", tasaImpuestoCompra: "IVA",
+  exentoIva: "Exento de IVA", costoBase: "Costo base", margenDeseado: "Recargo", precioManual: "Precio de venta",
+  stock: "Stock", stockMinimo: "Stock mínimo", descripcion: "Descripción",
+});
+
+// alias normalizado → campo. Un alias que la tabla asigna a dos campos distintos es ambiguo: se descarta del
+// mapa (no se adivina a cuál iba) y se informa en `conflicts`.
+export function buildHeaderAliasLookup(table = INVENTORY_HEADER_ALIASES) {
+  const lookup = new Map();
+  const conflicts = new Set();
+  for (const [field, aliases] of Object.entries(table)) {
+    for (const alias of aliases) {
+      const key = normalizeHeader(alias);
+      if (!key) continue;
+      const previous = lookup.get(key);
+      if (previous !== undefined && previous !== field) conflicts.add(key);
+      else lookup.set(key, field);
+    }
+  }
+  for (const key of conflicts) lookup.delete(key);
+  return { lookup, conflicts: [...conflicts] };
+}
+
+const HEADER_ALIAS_LOOKUP = buildHeaderAliasLookup().lookup;
+
+// Reconoce los encabezados de la primera fila. `indexes` trae, por campo, la columna (o -1 si no hay o es
+// ambigua); `ambiguous` lista los campos que más de una columna del archivo reclama (no se mapea ninguna).
+// Un encabezado no reconocido que habla de IVA o de valor bruto («Costo con IVA», «Precio c/IVA», «Valor bruto»):
+// solo sirve para avisar, nunca cambia qué columna se usa ni cómo se calcula. Se busca la palabra completa
+// (no «activa» ni «archivado»).
+const TAX_INCLUDED_HEADER_WORD = /(?:^|[^a-z0-9])(?:iva|bruto)(?:$|[^a-z0-9])/;
+
+export function analyzeInventoryHeaders(headers, lookup = HEADER_ALIAS_LOOKUP) {
+  const columnsByField = new Map();
+  const ignoredTaxHeaders = [];
+  (headers || []).forEach((header, index) => {
+    const normalized = normalizeHeader(header);
+    const field = lookup.get(normalized);
+    if (!field) {
+      if (TAX_INCLUDED_HEADER_WORD.test(normalized)) ignoredTaxHeaders.push(String(header ?? "").trim());
+      return;
+    }
+    if (!columnsByField.has(field)) columnsByField.set(field, []);
+    columnsByField.get(field).push({ index, label: String(header ?? "").trim() });
+  });
+  const indexes = {};
+  const labels = {};
+  const ambiguous = [];
+  for (const field of Object.keys(INVENTORY_HEADER_ALIASES)) {
+    const columns = columnsByField.get(field) || [];
+    indexes[field] = columns.length === 1 ? columns[0].index : -1;
+    labels[field] = columns.length === 1 ? columns[0].label : "";
+    if (columns.length > 1) ambiguous.push({ field, headers: columns.map((column) => column.label) });
+  }
+  return { indexes, labels, ambiguous, ignoredTaxHeaders };
+}
+
 export function mapInventoryHeaders(headers) {
-  const normalizedHeaders = (headers || []).map((header, index) => ({
-    index,
-    normalized: normalizeHeader(header),
-  }));
-  return Object.fromEntries(Object.entries(HEADER_ALIASES).map(([field, aliases]) => {
-    const match = normalizedHeaders.find(({ normalized }) =>
-      aliases.some((alias) => normalized === normalizeHeader(alias))
-    );
-    return [field, match?.index ?? -1];
-  }));
+  return analyzeInventoryHeaders(headers).indexes;
 }
 
 function cell(row, index) {
@@ -148,7 +204,14 @@ export function transformInventorySpreadsheetRows(
   { areas = [], categories = [], existingItems = [] } = {}
 ) {
   if (!Array.isArray(matrix) || matrix.length < 2) return [];
-  const headers = mapInventoryHeaders(matrix[0]);
+  const { indexes: headers, labels: headerLabels, ambiguous: ambiguousHeaders, ignoredTaxHeaders } = analyzeInventoryHeaders(matrix[0]);
+  const ambiguousWarnings = ambiguousHeaders.map(({ field, headers: labels }) =>
+    `Varias columnas podrían ser ${HEADER_FIELD_LABELS[field] || field} (${labels.join(", ")}); no se usó ninguna. Deja una sola.`
+  );
+  // Solo avisa: el costo se sigue tomando de la columna reconocida, como valor neto.
+  const ignoredTaxWarnings = ignoredTaxHeaders.map((name) => headerLabels.costoBase
+    ? `Se ignoró la columna «${name}». El costo se toma de «${headerLabels.costoBase}» como valor neto (sin IVA).`
+    : `Se ignoró la columna «${name}». No hay una columna de costo reconocida; el costo debe ser un valor neto (sin IVA).`);
   const existingCodes = new Set(existingItems.flatMap((item) =>
     [item.codigoInterno, item.sku].map(normalizeRequestedCode).filter(Boolean)
   ));
@@ -188,7 +251,7 @@ export function transformInventorySpreadsheetRows(
     if (codigoSolicitado && existingCodes.has(codigoSolicitado)) fieldErrors.codigoSolicitado = "El código ya existe en el inventario.";
     if (codigoSolicitado && fileCodes.has(codigoSolicitado)) fieldErrors.codigoSolicitado = "El código está repetido en el archivo.";
     if (codigoSolicitado) fileCodes.add(codigoSolicitado);
-    const warnings = [];
+    const warnings = [...ambiguousWarnings, ...ignoredTaxWarnings];
     if (areaPropuesta && !areaId) warnings.push("Área no reconocida; se guardará sin área.");
     if (categoriaPropuesta && !categoriaId) warnings.push("Categoría no reconocida; se guardará sin categoría.");
     if (tipoItem === "producto" && cell(row, headers.tasaImpuestoCompra) !== "") warnings.push(IGNORED_PURCHASE_TAX_WARNING);

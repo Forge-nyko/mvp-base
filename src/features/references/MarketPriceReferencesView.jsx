@@ -153,6 +153,7 @@ function useMarketReferences(businessId, itemId) {
   const [data, setData] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshConfirmOpen, setRefreshConfirmOpen] = useState(false);
 
   const load = useCallback(async ({ mode = "cache" } = {}) => {
     if (!businessId || !itemId) return;
@@ -179,19 +180,23 @@ function useMarketReferences(businessId, itemId) {
   }, [load]);
 
   // Siempre pide confirmación: cada búsqueda nueva gasta cuota del proveedor,
-  // también cuando los precios que se ven acaban de buscarse.
-  const handleRefresh = () => {
-    const confirmed = window.confirm(
-      data?.cached
-        ? "Los precios guardados todavía están vigentes (hasta 24 horas). ¿Deseas forzar una nueva búsqueda en Google Shopping? Gasta una búsqueda de tu cuota."
-        : "Estos precios se acaban de buscar. ¿Deseas buscar otra vez en Google Shopping? Gasta una búsqueda de tu cuota."
-    );
-    if (confirmed) load({ mode: "force" });
+  // también cuando los precios que se ven acaban de buscarse. Usa un diálogo de la app (no el nativo).
+  const refreshConfirmMessage = data?.cached
+    ? "Los precios guardados todavía están vigentes (hasta 24 horas). ¿Deseas forzar una nueva búsqueda en Google Shopping? Gasta una búsqueda de tu cuota."
+    : "Estos precios se acaban de buscar. ¿Deseas buscar otra vez en Google Shopping? Gasta una búsqueda de tu cuota.";
+  const handleRefresh = () => setRefreshConfirmOpen(true);
+  const cancelRefresh = () => setRefreshConfirmOpen(false);
+  const confirmRefresh = () => {
+    setRefreshConfirmOpen(false);
+    load({ mode: "force" });
   };
 
   const handleSearch = () => load({ mode: "search" });
 
-  return { status, data, errorMessage, refreshing, load, handleRefresh, handleSearch };
+  return {
+    status, data, errorMessage, refreshing, load, handleRefresh, handleSearch,
+    refreshConfirmOpen, refreshConfirmMessage, cancelRefresh, confirmRefresh,
+  };
 }
 
 function RefreshButton({ refreshing, onClick }) {
@@ -207,7 +212,10 @@ function RefreshButton({ refreshing, onClick }) {
 // `variant="dialog"` usa bloques sin borde y un nivel de título más.
 function MarketReferencesContent({ state, variant = "dialog" }) {
   const { locale: businessLocale } = useBusinessFormat();
-  const { status, data, errorMessage, refreshing, load, handleRefresh, handleSearch } = state;
+  const {
+    status, data, errorMessage, refreshing, load, handleRefresh, handleSearch,
+    refreshConfirmOpen, refreshConfirmMessage, cancelRefresh, confirmRefresh,
+  } = state;
   const isPage = variant === "page";
   const panelClass = isPage ? "erp-panel" : "market-ref-block";
   const SectionTitle = isPage ? "h2" : "h3";
@@ -370,6 +378,21 @@ function MarketReferencesContent({ state, variant = "dialog" }) {
           </ul>
         </div>
       )}
+
+      <ResponsiveDialog
+        open={refreshConfirmOpen}
+        onClose={cancelRefresh}
+        size="small"
+        eyebrow="Referencias de mercado"
+        title="Buscar precios otra vez"
+        description={refreshConfirmMessage}
+        footer={(
+          <>
+            <Button type="button" variant="secondary" onClick={cancelRefresh}>Cancelar</Button>
+            <Button type="button" onClick={confirmRefresh}>Forzar refresco</Button>
+          </>
+        )}
+      />
     </>
   );
 }

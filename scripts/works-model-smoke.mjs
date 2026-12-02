@@ -105,6 +105,20 @@ assert.equal(canManageWorks("ADMIN"), true);
 assert.equal(canManageWorks("TECNICO"), false);
 assert.equal(canManageWorks("MEMBER"), false);
 assert.equal(WORK_EXPENSE_CATEGORIES.has("ADMINISTRATIVO"), true);
+// Desplegable «Tipo de gasto»: textos con ejemplos, sin tocar los valores guardados ni la clasificación directo/indirecto.
+assert.deepEqual(workDomain.WORK_EXPENSE_CATEGORIES.map(({value, optionLabel}) => [value, optionLabel]), [
+  ["MATERIAL", "Material · compras de insumos"],
+  ["MANO_DE_OBRA", "Mano de obra · pagos de personal"],
+  ["OPERATIVO", "Operativo · bencina, colación, peajes"],
+  ["SERVICIO_EXTERNO", "Servicio externo · subcontratos"],
+  ["ADMINISTRATIVO", "Administrativo · gastos generales"],
+  ["OTRO", "Otro"],
+]);
+assert.deepEqual(workDomain.WORK_EXPENSE_CATEGORIES.map(({value, classification}) => [value, classification]), [
+  ["MATERIAL", "DIRECTO"], ["MANO_DE_OBRA", "DIRECTO"], ["OPERATIVO", "DIRECTO"], ["SERVICIO_EXTERNO", "DIRECTO"], ["ADMINISTRATIVO", "INDIRECTO"], ["OTRO", "DIRECTO"],
+], "la clasificación no cambia");
+assert.deepEqual([...WORK_EXPENSE_CATEGORIES].sort(), workDomain.WORK_EXPENSE_CATEGORIES.map(({value}) => value).sort(), "los valores guardados coinciden con los del backend");
+assert.match(fs.readFileSync("src/pages/WorksPage.jsx", "utf8"), /<option key=\{category\.value\} value=\{category\.value\}>\{category\.optionLabel\}<\/option>/, "el desplegable usa optionLabel");
 const optionQuotes = [eligiblePair, draftPair, emittedPair, canceledPair].map(({quoteId}) => ({id: quoteId, ...db.read(`negocios/business-a/cotizaciones/${quoteId}`)}));
 const optionSales = [eligiblePair, draftPair, emittedPair, canceledPair].map(({saleId}) => ({id: saleId, ...db.read(`negocios/business-a/ventas/${saleId}`)}));
 assert.deepEqual(getEligibleWorkQuoteOptions(optionQuotes, optionSales).map(({quote}) => quote.id), [eligiblePair.quoteId]);

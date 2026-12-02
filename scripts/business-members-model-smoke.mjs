@@ -63,6 +63,13 @@ const pageSource = fs.readFileSync("src/pages/EmployeesPage.jsx", "utf8");
 const rbacSource = fs.readFileSync("src/domain/rbac.mjs", "utf8");
 const navigationSource = fs.readFileSync("src/app/navigation.js", "utf8");
 const invitationsSource = fs.readFileSync("functions/teamInvitations.js", "utf8");
+// Desactivar un acceso y eliminar un perfil confirman con un diálogo de la app, no con confirm() nativo.
+assert.doesNotMatch(pageSource, /(?:window|globalThis)\.confirm\(/, "Empleados no usa confirm() nativo");
+assert.match(pageSource, /setPendingAction\(\{type: "deactivate", member\}\)/, "desactivar abre el diálogo");
+assert.match(pageSource, /setPendingAction\(\{type: "deleteProfile", profile\}\)/, "eliminar perfil abre el diálogo");
+assert.match(pageSource, /¿Desactivar el acceso de \$\{pendingAction \? memberName\(pendingAction\.member\) : ""\}\?/, "mismo texto de desactivar");
+assert.match(pageSource, /¿Eliminar el perfil \$\{pendingAction\?\.profile\?\.nombre \?\? ""\}\?/, "mismo texto de eliminar perfil");
+assert.match(pageSource, /if \(estado === "inactivo"\) \{ setPendingAction/, "solo desactivar pide confirmación; reactivar sigue directo");
 // SPEC 032: el alta pasa por invitación; ya no hay búsqueda de cuentas por correo.
 assert.doesNotMatch(backendSource, /getUserByEmail/);
 assert.doesNotMatch(invitationsSource, /getUserByEmail/);

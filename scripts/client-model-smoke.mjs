@@ -278,18 +278,28 @@ assert.doesNotMatch(clientsManagerSource, /OWNER o ADMIN/, "no debe reaparecer �
   assert.equal(CLIENT_DELETE_CONFIRMATION_WORD, "permanente");
   assert.deepEqual(["OWNER", "ADMIN", "VENTAS", "MEMBER", "", undefined].map(canDeleteClients), [true, true, false, false, false, false]);
   assert.equal(canDeleteClients("admin"), true);
-  assert.equal(isClientDeleteConfirmed(" Permanente "), true);
-  assert.equal(isClientDeleteConfirmed("borrar"), false);
-  assert.equal(isClientDeleteConfirmed(""), false);
+  // La confirmación de la interfaz es el nombre del cliente (sin mayúsculas ni espacios en los extremos).
+  assert.equal(isClientDeleteConfirmed("  acme SpA ", "Acme SpA"), true);
+  assert.equal(isClientDeleteConfirmed("Acme SpA", " ACME spa  "), true);
+  assert.equal(isClientDeleteConfirmed("Acme", "Acme SpA"), false, "solo coincidencia exacta del nombre");
+  assert.equal(isClientDeleteConfirmed("Acme  SpA", "Acme SpA"), false, "no se normalizan espacios internos");
+  assert.equal(isClientDeleteConfirmed("permanente", "Acme SpA"), false, "la palabra «permanente» ya no confirma");
+  assert.equal(isClientDeleteConfirmed("", "Acme SpA"), false);
+  assert.equal(isClientDeleteConfirmed("", ""), false, "sin nombre no hay confirmación");
+  assert.equal(isClientDeleteConfirmed("permanente"), false);
 
   const clientsManagerDelete = fs.readFileSync("src/features/clients/ClientsManager.jsx", "utf8");
   assert.match(clientsManagerDelete, /const canDelete = canDeleteClients\(role\)/);
-  assert.match(clientsManagerDelete, /eliminarCliente\(businessId, deleteTarget\.clienteId, deleteConfirmation\)/);
+  assert.match(clientsManagerDelete, /eliminarCliente\(businessId, deleteTarget\.clienteId, deleteConfirmation, deleteTarget\.nombreRazonSocial\)/);
+  assert.match(clientsManagerDelete, /disabled=\{!isClientDeleteConfirmed\(deleteConfirmation, deleteTarget\?\.nombreRazonSocial\)\}/, "el botón queda deshabilitado hasta que coincida el nombre");
+  assert.match(clientsManagerDelete, /escribe el nombre del cliente/);
+  assert.doesNotMatch(clientsManagerDelete, /CLIENT_DELETE_CONFIRMATION_WORD/, "la interfaz ya no pide la palabra");
   assert.match(clientsManagerDelete, /Esta acción es permanente y no se puede deshacer/);
   assert.match(clientsManagerDelete, /Si lo tiene, solo se puede archivar/);
   assert.match(clientsManagerDelete, /onArchive=\{\(item\) => setConfirmation\(\{client: item, action: "archive"\}\)\}/, "archivar se mantiene igual");
   const clientServiceSource = fs.readFileSync("src/services/clientService.js", "utf8");
   assert.match(clientServiceSource, /httpsCallable\(functions, "eliminarCliente"\)/);
+  assert.match(clientServiceSource, /confirmacion: CLIENT_DELETE_CONFIRMATION_WORD/, "la Function sigue recibiendo su palabra de protocolo");
   const indexSource = fs.readFileSync("functions/index.js", "utf8");
   assert.match(indexSource, /exports\.eliminarCliente = onCall\(/);
   assert.match(indexSource, /eliminarClienteHandler\(request, clientPersistenceDependencies\)/);
