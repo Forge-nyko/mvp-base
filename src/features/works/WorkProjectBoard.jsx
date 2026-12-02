@@ -55,7 +55,8 @@ function LoadFailure({message, onRetry}) {
   );
 }
 
-function CostCard({amount, currency, description, label, onOpen, openLabel}) {
+// Sin `showAmounts` la tarjeta no muestra el costo asignado, pero conserva el botón que abre el diálogo de costos.
+function CostCard({amount, currency, description, label, onOpen, openLabel, showAmounts = false}) {
   const {locale: businessLocale} = useBusinessFormat();
   return (
     <article className="works-task-board__card works-project-board__cost-card">
@@ -63,7 +64,7 @@ function CostCard({amount, currency, description, label, onOpen, openLabel}) {
         <strong>{label}</strong>
         <p className="works-project-board__description">{description}</p>
       </div>
-      <dl><div><dt>Costo asignado</dt><dd>{formatMoney(amount, currency, businessLocale)}</dd></div></dl>
+      {showAmounts && <dl><div><dt>Costo asignado</dt><dd>{formatMoney(amount, currency, businessLocale)}</dd></div></dl>}
       <Button type="button" variant="secondary" onClick={onOpen}>{openLabel}</Button>
     </article>
   );
@@ -71,7 +72,7 @@ function CostCard({amount, currency, description, label, onOpen, openLabel}) {
 
 export default function WorkProjectBoard({
   actions, canManage, canOperate, costs, currency, currentUserUid, detail, error, loading, members, onOpenFicha, onRetry, onSelectWork,
-  processing, projectCost, renderCosts, terminal, work, workId, works,
+  processing, projectCost, renderCosts, showAmounts = false, terminal, work, workId, works,
 }) {
   const {locale: businessLocale} = useBusinessFormat();
   const [createOpen, setCreateOpen] = useState(false);
@@ -155,10 +156,10 @@ export default function WorkProjectBoard({
                 <progress className="works-task-progress" max="100" value={progress.percent} aria-label="Avance de tareas del trabajo" />
               </dd>
             </div>
-            <div className="works-project-board__metric works-project-board__metric--primary">
+            {showAmounts && <div className="works-project-board__metric works-project-board__metric--primary">
               <dt><WorkAccumulatedCostLabel /></dt>
               <dd><strong>{loading || error ? "—" : formatMoney(projectCost, currency, businessLocale)}</strong></dd>
-            </div>
+            </div>}
           </dl>
         </section>
       )}
@@ -175,6 +176,7 @@ export default function WorkProjectBoard({
               label="General"
               onOpen={() => openCosts({scope: GENERAL_SCOPE, title: "General"})}
               openLabel="Gastos, horas y materiales"
+              showAmounts={showAmounts}
             />
             {orphanRecords.length > 0 && (
               <CostCard
@@ -184,6 +186,7 @@ export default function WorkProjectBoard({
                 label="Sin tarea asignada"
                 onOpen={() => openCosts({scope: WORK_COST_SCOPE_ORPHAN, title: "Sin tarea asignada"})}
                 openLabel="Ver costos"
+                showAmounts={showAmounts}
               />
             )}
           </div>
@@ -196,6 +199,7 @@ export default function WorkProjectBoard({
             onAddTask={canManage && !terminal ? () => setCreateOpen(true) : undefined}
             onDeleteTask={canManage && !terminal ? requestDelete : undefined}
             onOpenTask={(task) => setSelectedTaskId(task.id)}
+            showAmounts={showAmounts}
             tasks={visibleTasks}
           />
         </>
@@ -214,6 +218,7 @@ export default function WorkProjectBoard({
         onRequestDelete={requestDelete}
         onRequestTaskState={requestTaskState}
         processing={processing}
+        showAmounts={showAmounts}
         task={selectedTask}
         terminal={terminal}
       />

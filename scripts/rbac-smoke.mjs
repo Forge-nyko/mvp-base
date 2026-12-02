@@ -11,6 +11,7 @@ import {
   getBusinessPathOptions,
   getDefaultBusinessPath,
   hasBusinessPermission,
+  normalizeBusinessRole,
 } from "../src/domain/rbac.mjs";
 
 const require = createRequire(import.meta.url);
@@ -82,11 +83,21 @@ const acquisitionRoles = [...acquisitionRead[1].matchAll(/"([A-Z]+)"/g)].map((ma
 assert.deepEqual(BUSINESS_ROLES.filter((role) => hasBusinessPermission(role, P.PURCHASES_READ)).sort(), acquisitionRoles);
 assert.equal(acquisitionRoles.includes("TECNICO"), false);
 const inventorySource = readFileSync(new URL("../src/features/inventory/InventoryManager.jsx", import.meta.url), "utf8");
-assert.match(inventorySource, /const canReadAcquisitions = canReadCosts && hasBusinessPermission\(role, BUSINESS_PERMISSIONS\.PURCHASES_READ\)/);
+assert.match(inventorySource, /const canReadAcquisitions = showAmounts && canReadCosts && hasBusinessPermission\(role, BUSINESS_PERMISSIONS\.PURCHASES_READ\)/);
 assert.match(inventorySource, /if \(!businessId \|\| !canReadAcquisitions \|\|/, "sin permiso no se consulta adquisiciones");
-assert.match(inventorySource, /showCosts=\{canReadCosts\} showAcquisitions=\{canReadAcquisitions\}/);
-assert.match(inventorySource, /\{showAcquisitions && adapted\.tipoItem === "producto" && <AcquisitionHistory/);
-assert.match(inventorySource, /\{showCosts && <Detail label="Costo promedio neto"/, "el técnico sigue viendo los costos de la ficha");
+assert.match(inventorySource, /showAmounts=\{showAmounts\} showCosts=\{canReadCosts\} showAcquisitions=\{canReadAcquisitions\}/);
+assert.match(inventorySource, /\{showAmounts && showAcquisitions && adapted\.tipoItem === "producto" && <AcquisitionHistory/);
+assert.match(inventorySource, /\{showCosts && <Detail label="Costo promedio neto"/, "los costos de la ficha siguen declarados, y la sección entera solo se dibuja con showAmounts");
+// Decisión de producto: en Proyectos y trabajos solo OWNER, ADMIN y FINANZAS ven montos; en Inventario no los ven TECNICO ni MEMBER (OWNER, ADMIN, FINANZAS, VENTAS y COMPRAS siguen igual). Es un filtro de pantalla: los permisos de arriba no cambian.
+{
+  const {canViewWorkProfitability} = await import("../src/domain/workModel.mjs");
+  assert.deepEqual(BUSINESS_ROLES.filter((role) => canViewWorkProfitability(role)).sort(), ["ADMIN", "FINANZAS", "OWNER"]);
+  assert.equal(canViewWorkProfitability("TECNICO"), false);
+  assert.match(inventorySource, /const showAmounts = !\["TECNICO", "MEMBER"\]\.includes\(normalizeBusinessRole\(role\)\);/, "Inventario: TECNICO y MEMBER no ven montos");
+  assert.equal(/canViewWorkProfitability/.test(inventorySource), false, "Inventario ya no depende de la regla de Proyectos y trabajos");
+  const inventoryAmountRoles = BUSINESS_ROLES.filter((role) => !["TECNICO", "MEMBER"].includes(normalizeBusinessRole(role))).sort();
+  assert.deepEqual(inventoryAmountRoles, ["ADMIN", "COMPRAS", "FINANZAS", "OWNER", "VENTAS"], "Inventario muestra montos a OWNER, ADMIN, FINANZAS, VENTAS y COMPRAS");
+}
 assert.equal(/\{showCosts && adapted\.tipoItem === "producto" && <AcquisitionHistory/.test(inventorySource), false);
 assert.equal(hasBusinessPermission("TECNICO", P.INVENTORY_COSTS_READ) && !hasBusinessPermission("TECNICO", P.PURCHASES_READ), true, "TECNICO ve costos pero no el historial");
 assert.equal(hasBusinessPermission("FINANZAS", P.PROFITABILITY_READ), true);

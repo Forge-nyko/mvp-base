@@ -777,7 +777,18 @@ async function main() {
   assert.match(managerSource, /No aplica/);
   assert.doesNotMatch(managerSource, /Sin existencias/);
   assert.match(managerSource, /\{item\.tipoItem !== "producto" && <small>\{item\.unidad\}<\/small>\}/);
-  assert.match(managerSource, /<th className="inventory-table__price">Precio<\/th><th className="inventory-table__status">Estado<\/th>/);
+  assert.match(managerSource, /\{showAmounts && <th className="inventory-table__price">Precio<\/th>\}<th className="inventory-table__status">Estado<\/th>/, "la columna Precio solo la ven OWNER, ADMIN y FINANZAS");
+  {
+    // Decisión de producto: TECNICO y MEMBER no ven costo, precio de venta, valor de stock ni margen en Inventario; los demás roles sí.
+    assert.match(managerSource, /const showAmounts = !\["TECNICO", "MEMBER"\]\.includes\(normalizeBusinessRole\(role\)\);/, "solo TECNICO y MEMBER pierden los montos en Inventario");
+    assert.match(managerSource, /\{showAmounts && <Metric label="Costo del inventario"/, "la tarjeta Costo del inventario");
+    assert.match(managerSource, /\{showAmounts && <td className="inventory-table__price">/, "el precio de cada fila");
+    assert.match(managerSource, /\{showAmounts && <div className="erp-meta"><dt className="erp-meta__label">Costo \/ precio<\/dt>/, "costo y precio de la tarjeta móvil");
+    assert.match(managerSource, /\{showAmounts && <div className="inventory-detail-summary__tile inventory-detail-summary__tile--price"><dt>Precio de venta final<\/dt>/, "el Precio de venta final del detalle");
+    assert.match(managerSource, /\{id: "costos", title: "Costos y precio", fields: !showAmounts \? null :/, "la sección Costos y precio del detalle (costo base, promedio, último costo, valor del stock, último proveedor y recargo)");
+    assert.match(managerSource, /\{showAmounts && showAcquisitions && adapted\.tipoItem === "producto" && <AcquisitionHistory/, "el historial de adquisiciones");
+    assert.match(managerSource, /const canReadAcquisitions = showAmounts && canReadCosts/, "sin permiso de ganancias ni siquiera se consultan las adquisiciones");
+  }
   assert.doesNotMatch(managerSource, /Ítems activos/);
   assert.match(managerSource, /lowStockOnly \? filtered\.filter\(\(item\) => isInventoryLowStock\(item\)\) : filtered/);
   // Un solo helper para lista, ficha, recuadro y filtro: sin umbral general ni configuración del negocio en la pantalla.

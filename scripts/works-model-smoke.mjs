@@ -965,7 +965,20 @@ assert.doesNotMatch(styles, /works-more-details/, "sin estilos del desplegable")
   assert.doesNotMatch(datos, /Término planificado/, "Datos no repite el término que ya muestra la franja");
   assert.match(datos, /works-empty-line/);
 }
-assert.match(page, /\{canViewWorkProfitability\(role\) && <WorkBalanceSection balance=\{detail\.balance\} loading=\{detailLoading\} \/>\}/);
+assert.match(page, /const canSeeProfitability = canViewWorkProfitability\(role\);/, "un único helper decide quién ve montos: OWNER, ADMIN y FINANZAS");
+assert.match(page, /\{canSeeProfitability && <TabPanel active=\{detailTab === "balance"\} id="balance" idPrefix="work-detail">\s*<WorkBalanceSection balance=\{detail\.balance\} loading=\{detailLoading\} \/>/, "el panel Balance (balance y Costos por día) solo se dibuja con permiso de ganancias");
+assert.match(page, /tabs=\{canSeeProfitability \? WORK_DETAIL_TABS : WORK_DETAIL_TABS\.filter\(\(tab\) => tab\.id !== "balance"\)\}/, "quien no ve montos no tiene la pestaña Balance");
+{
+  // Decisión de producto: sin permiso de ganancias ningún monto de costo ni precio en Proyectos y trabajos.
+  assert.equal((page.match(/showAmounts=\{canSeeProfitability\}/g) || []).length, 5, "ficha, tablero, adicionales y los diálogos de costos (Gastos y Horas, y Materiales) reciben el mismo helper");
+  assert.match(page, /\{showAmounts && <div className="works-summary-card__metric works-summary-card__metric--primary">/, "la ficha oculta el Costo acumulado y su desglose");
+  assert.match(page, /<h4>Gastos<\/h4>\{showAmounts && <strong>/, "Gastos: sin total");
+  assert.match(page, /\{showAmounts && activeExpenses\.length > 0 && <WorkCostBreakdown/, "Gastos: sin costos directos/indirectos");
+  assert.match(page, /\{showAmounts && liveLaborTotal != null &&/, "Horas: sin total estimado");
+  assert.match(page, /\{showAmounts && selectedProduct && <dl className="works-material-estimate">/, "Materiales: sin costo unitario vigente ni estimado");
+  assert.equal((page.match(/amount=\{showAmounts \? formatMoney\(/g) || []).length, 3, "gastos, horas y salidas de material: sin monto en las líneas registradas");
+  assert.match(page, /\{showAmounts && <strong>\{formatMoney\(Math\.max\(0, valuedTotal\)/, "Materiales utilizados: sin total");
+}
 const tabsSource = fs.readFileSync("src/components/ui/Tabs.jsx", "utf8");
 assert.match(tabsSource, /role="tablist"/); assert.match(tabsSource, /role="tab"/); assert.match(tabsSource, /role="tabpanel"/); assert.match(tabsSource, /aria-selected=/); assert.match(tabsSource, /ArrowRight/); assert.match(tabsSource, /hidden=\{!active\}/);
 const componentsCss = fs.readFileSync("src/styles/components.css", "utf8");

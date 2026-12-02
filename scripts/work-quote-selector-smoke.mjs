@@ -124,7 +124,7 @@ const worksPageSource = await readFile(
 );
 assert.match(
   worksPageSource,
-  /\{canViewWorkProfitability\(role\)\s*&&\s*<WorkBalanceSection/,
+  /\{canSeeProfitability && <TabPanel active=\{detailTab === "balance"\} id="balance" idPrefix="work-detail">\s*<WorkBalanceSection/,
   "el balance debe gatearse con canViewWorkProfitability(role), no con canManage ni un hardcode de roles"
 );
 assert.doesNotMatch(

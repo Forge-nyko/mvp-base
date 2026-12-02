@@ -70,13 +70,13 @@ export function WorkCostBreakdown({categories = [], currency, directTotal, indir
 
 // Un registro de costo: concepto a la izquierda, monto a la derecha, etiquetas
 // (tipo, directo/indirecto, anulado), línea de fecha · responsable · tarea y,
-// al pie, evidencia y acciones.
+// al pie, evidencia y acciones. Sin `amount` (quien no ve montos) no dibuja el monto.
 export function WorkCostEntry({amount, annulled = false, annulledReason = "", children, meta = "", note = "", tags = [], title}) {
   return (
     <article className={annulled ? "works-cost-entry is-annulled" : "works-cost-entry"}>
       <header className="works-cost-entry__head">
         <strong className="works-cost-entry__title">{title}</strong>
-        <strong className="works-cost-entry__amount">{amount}</strong>
+        {amount != null && <strong className="works-cost-entry__amount">{amount}</strong>}
       </header>
       {(tags.length > 0 || annulled) && (
         <ul className="works-cost-entry__tags">

@@ -60,13 +60,14 @@ try {
     currency: "CLP",
     emptyCopy: "Aún no hay tareas.",
     onOpenTask: () => {},
+    showAmounts: true,
     tasks,
     ...props,
   }));
   // El panel se abre con una tarea: ResponsiveDialog va a un portal, así que se renderiza sin portal (SSR).
   const renderPanel = (panelTask, props = {}) => renderToStaticMarkup(React.createElement(WorkTaskPanel, {
     actions: {}, canManage: true, canOperate: () => true, costs: COSTS, currency: "CLP", members: [], onClose: () => {}, onOpenCosts: () => {},
-    onRequestTaskState: () => {}, processing: "", task: panelTask, terminal: false, ...props,
+    onRequestTaskState: () => {}, processing: "", showAmounts: true, task: panelTask, terminal: false, ...props,
   }));
 
   // --- Casos 1/2: cuatro columnas, distribución correcta por estado ---
@@ -288,6 +289,10 @@ try {
     // 5. Costos: desglose con los datos que el Tablero ya tiene (la misma función de la ficha), sin consultas nuevas.
     assert.match(markup, /<strong>\$17\.500<\/strong><small class="works-task-panel__breakdown">Horas \$10\.000 · Gastos \$5\.000 · Materiales \$2\.500<\/small>/, "Horas, Gastos y Materiales de la tarea, y su suma");
     assert.match(renderPanel(task({id: "p4"}), {canManage: true}), /Horas \$0 · Gastos \$0 · Materiales \$0/);
+    // Decisión de producto: sin `showAmounts` (quien no es OWNER, ADMIN ni FINANZAS) no hay ningún monto, pero el botón de costos sigue.
+    const hiddenPanel = renderPanel(task({id: "p5"}), {canManage: false, showAmounts: false});
+    assert.doesNotMatch(hiddenPanel, /Costo asignado|works-task-panel__breakdown|\$\s?\d/, "el panel sin showAmounts no muestra costo asignado ni desglose");
+    assert.match(hiddenPanel, /Gastos, horas y materiales/, "el botón para registrar horas, materiales y gastos sigue en el panel");
     assert.doesNotMatch(await readFile(new URL("../src/features/works/WorkTaskPanel.jsx", import.meta.url), "utf8"), /from ["'].*(workService|firebase)|getDocs|httpsCallable/, "el panel no hace consultas nuevas");
 
     // 6. Eliminar tarea: Button ghost-danger, deshabilitado y con el motivo a la vista; la confirmación y los permisos siguen.

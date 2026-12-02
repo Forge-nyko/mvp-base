@@ -107,6 +107,7 @@ export default function WorkAdditionalsSection({
   processing = "",
   readOnly = false,
   role,
+  showAmounts = false,
   tasks = [],
 }) {
   const { locale: businessLocale } = useBusinessFormat();
@@ -182,7 +183,7 @@ export default function WorkAdditionalsSection({
             />
             {draftErrors.cantidad && <small className="works-field-error">{draftErrors.cantidad}</small>}
           </CostField>
-          <CostField label="Precio unitario">
+          {showAmounts ? <CostField label="Precio unitario">
             <input
               className="erp-control"
               type="number"
@@ -199,7 +200,7 @@ export default function WorkAdditionalsSection({
             {draftErrors.precioUnitario && <small className="works-field-error">{draftErrors.precioUnitario}</small>}
             {missingSalePrice && <small className="works-field-error">{ADDITIONAL_NO_SALE_PRICE_MESSAGE}</small>}
             {priceLocked && !missingSalePrice && <small className="works-cost-hint">Precio de venta del ítem en {currency}. Solo un administrador puede cambiarlo.</small>}
-          </CostField>
+          </CostField> : missingSalePrice && <small className="works-field-error works-cost-field--wide">{ADDITIONAL_NO_SALE_PRICE_MESSAGE}</small>}
           <WorkFormError error={createForm.error} noticeRef={createForm.noticeRef} title="No se pudo registrar el adicional" />
           <Button type="submit" loading={processing === "additional-new"} disabled={(Boolean(processing) && processing !== "additional-new") || !canSubmitAdditionalDraft(draft, draftOptions)}>
             Registrar adicional
@@ -219,7 +220,7 @@ export default function WorkAdditionalsSection({
                 <div>
                   <strong>{entry.itemSnapshot?.nombre || "Ítem sin nombre"}</strong>
                   <span>
-                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {describeQuantity(entry.cantidad, entry.itemSnapshot?.unidad, businessLocale)} × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}
+                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {describeQuantity(entry.cantidad, entry.itemSnapshot?.unidad, businessLocale)}{showAmounts && <> × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}</>}
                   </span>
                   <small>
                     <StatusBadge variant={getAdditionalStatusVariant(entry.estado)}>{getAdditionalStatusLabel(entry.estado)}</StatusBadge>
