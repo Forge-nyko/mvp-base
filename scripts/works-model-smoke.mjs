@@ -1073,14 +1073,30 @@ console.log("OK interfaz de trabajos: error de carga separado del vacío (lista 
   assert.ok(listSource.length > 500 && formSource.length > 500 && personCell.length > 100, "los recortes de código existen");
 
   // Lista: encabezado corto con la aclaración visible (no solo hover), también en la tarjeta móvil y en el Tablero.
-  assert.match(costLabel, /Costo acumulado<WorkInfoTip label="Qué incluye el costo acumulado">\{includesSaleMaterials \? SALE_MATERIALS_HELP\.included : SALE_MATERIALS_HELP\.excluded\}<\/WorkInfoTip>/, "solo «Costo acumulado» a la vista y la aclaración de materiales de la Venta en un ⓘ");
-  assert.match(costLabel, /excluded: "No incluye los materiales descontados por la Venta\./, "Lista y Tablero: no incluyen los materiales de la Venta");
-  assert.match(costLabel, /included: "Incluye los materiales descontados por la Venta\./, "ficha: incluye los materiales de la Venta");
+  assert.match(costLabel, /Costo acumulado<WorkInfoTip label="Qué incluye el costo acumulado">\{COST_HELP\}<\/WorkInfoTip>/, "solo «Costo acumulado» a la vista y la aclaración en un ⓘ");
+  assert.match(costLabel, /const COST_HELP = "[^"]*incluidos los materiales descontados por la Venta\. La Lista, el Tablero y la ficha del trabajo muestran la misma cifra\."/, "el ⓘ dice que incluye los materiales de la Venta y que Lista, Tablero y ficha coinciden");
+  assert.doesNotMatch(costLabel, /No incluye|no los suma|includesSaleMaterials|SALE_MATERIALS_HELP/, "ninguna vista dice ya que no suma los materiales de la Venta");
   assert.doesNotMatch(costLabel, /<small|title=|onMouse/, "ya no hay texto auxiliar a la vista ni hover");
   assert.match(listSource, /\{canManage && <th><WorkAccumulatedCostLabel \/><\/th>\}/, "el encabezado de la Lista usa el rótulo compartido");
   assert.match(listSource, /<dt className="erp-meta__label"><WorkAccumulatedCostLabel \/><\/dt>/, "la tarjeta móvil usa el mismo rótulo");
   assert.doesNotMatch(listSource, /<th>Costo acumulado/, "el encabezado largo ya no va en el th");
-  assert.match(board, /<dt><WorkAccumulatedCostLabel \/><\/dt>/, "el Tablero usa el mismo rótulo de costo que la Lista");
+  assert.match(board, /<dt><WorkAccumulatedCostLabel \/><\/dt>/, "el Tablero usa el mismo rótulo de costo que la Lista y la ficha");
+  assert.match(page, /const saleMaterialsByWork = useMemo\(\(\) => getWorkSaleMaterialsByWork\(sales\), \[sales\]\);/, "la Lista agrupa los materiales de venta con las ventas que load ya trae (sin lecturas extra)");
+  assert.match(page, /saleMaterialsByWork=\{saleMaterialsByWork\} \/>/, "la Lista recibe los materiales de venta por trabajo");
+  assert.match(page, /getWorkAccumulatedCost\(work, \{saleMaterials: saleMaterialsByWork\.get\(work\.id\) \|\| \[\]\}\)/, "cada fila de la Lista suma los materiales de venta de su trabajo");
+  assert.equal((page.match(/listarVentas\(/g) || []).length, 1, "las ventas se leen una sola vez por carga de la Lista");
+  assert.match(board, /\{loading \|\| error \? "—" : formatMoney\(projectCost, currency, businessLocale\)\}/, "el Tablero muestra — mientras carga o si falla, no $0");
+  assert.match(page, /const boardCost = useMemo\(\(\) => getWorkCostSummary\(\{expenses: boardDetail\.gastos, labor: boardDetail\.horasHombre, materials: boardDetail\.materiales, saleMaterials: boardSaleMaterials\}\)/, "el costo del Tablero se calcula como el de la ficha, con los materiales de la Venta");
+  assert.match(page, /projectCost=\{boardCost\.total\}/, "el Tablero recibe el costo calculado");
+  assert.doesNotMatch(page, /projectCost=\{getWorkAccumulatedCost/, "el Tablero ya no usa los totales guardados");
+  assert.match(page, /const DEFAULT_EXPENSE_CATEGORY = "OPERATIVO";/, "el tipo de gasto por defecto es Operativo");
+  assert.equal((page.match(/categoria: DEFAULT_EXPENSE_CATEGORY, responsableDelGastoUid/g) || []).length, 2, "estado inicial y reinicio del formulario de gasto usan el mismo valor por defecto");
+  assert.doesNotMatch(page, /categoria: "MATERIAL", responsableDelGastoUid/, "ya no abre en Material");
+  // Un solo formulario de gasto (FinancialSection) sirve a la ficha y a los diálogos «Costos · tarea» y «Costos · General»: ninguna otra pieza de Trabajos inicializa la categoría con un literal.
+  const worksFeatureDir = "src/features/works";
+  const categoryLiterals = fs.readdirSync(worksFeatureDir).filter((name) => /\.jsx?$/.test(name)).filter((name) => /categoria\s*:\s*["']/.test(fs.readFileSync(`${worksFeatureDir}/${name}`, "utf8")));
+  assert.deepEqual(categoryLiterals, ["WorkQuickPurchase.jsx"], "solo la compra al paso fija una categoría literal (MATERIAL con documento, por diseño); ningún formulario de gasto abre con un literal");
+  assert.match(page, /renderBoardCosts = \(scope, section\) => [\s\S]*?<FinancialSection key=\{`costs-\$\{section\}-/, "los diálogos de costos del Tablero renderizan el mismo FinancialSection que la ficha");
   assert.match(board, /import WorkAccumulatedCostLabel from "\.\/WorkAccumulatedCostLabel\.jsx"/);
   assert.match(styles, /\.works-cost-label \.works-info__panel \{[^}]*text-transform: none/, "el panel del ⓘ no hereda las mayúsculas del encabezado");
   assert.doesNotMatch(page, /setNoteText|noteText/, "la nota vive en NoteForm: la página no referencia un estado de nota que no existe");
@@ -1145,10 +1161,10 @@ console.log("OK interfaz de trabajos: error de carga separado del vacío (lista 
 console.log("OK ajustes de pantalla: rótulo de costo, Lista a 1280 px, menú ⋯ del Tablero y formulario de trabajo");
 
 // Costo acumulado de un trabajo con materiales de una Venta confirmada: qué monto muestra cada lugar.
-// Lista y Tablero leen los totales guardados en el trabajo (getWorkAccumulatedCost), que solo se actualizan con las
-// salidas y devoluciones del trabajo, los gastos y las horas: NO traen los materiales de la Venta. La ficha
-// (getWorkCostSummary con getWorkSaleMaterials) y la pestaña Balance (calculateWorkBalance, en Functions) sí. No se
-// cambió ninguna fórmula: esto fija la divergencia conocida y su tamaño exacto.
+// Los totales guardados en el trabajo solo se actualizan con las salidas y devoluciones del trabajo, los gastos y las
+// horas: NO traen los materiales de la Venta. La Lista los suma aparte (getWorkAccumulatedCost con los materiales de
+// venta que agrupa getWorkSaleMaterialsByWork); el Tablero y la ficha (getWorkCostSummary con getWorkSaleMaterials) y
+// la pestaña Balance (calculateWorkBalance, en Functions) también. Las cuatro cifras coinciden.
 {
   const {calculateWorkBalance} = require("../functions/workBalance.js");
   const sale = {ventaId: "sale-1", id: "sale-1", numero: "VTA-1", negocioId: "business-a", trabajoId: "work-a", estado: "confirmada", moneda: "CLP", fechaVenta: "2026-05-20", neto: 200000, total: 238000,
@@ -1166,26 +1182,55 @@ console.log("OK ajustes de pantalla: rótulo de costo, Lista a 1280 px, menú �
   ];
   // Totales que Functions guarda en el trabajo con esos mismos registros (workPersistence.js): salidas menos devoluciones, horas y gastos vigentes.
   const storedWork = {materialesSalidasTotal: 1, materialesCostoTotal: 20000, horasHombreCostoTotal: 40000, gastosMontoTotal: 30000, gastosMaterialMontoTotal: 0};
-  const list = workDomain.getWorkAccumulatedCost(storedWork);
-  const board = workDomain.getWorkAccumulatedCost(storedWork);
+  const storedOnly = workDomain.getWorkAccumulatedCost(storedWork);
   const saleMaterials = workDomain.getWorkSaleMaterials([sale]);
+  const list = workDomain.getWorkAccumulatedCost(storedWork, {saleMaterials: workDomain.getWorkSaleMaterialsByWork([sale]).get("work-a") || []});
   const fileCost = workDomain.getWorkCostSummary({expenses, labor, materials, saleMaterials});
+  const board = workDomain.getWorkCostSummary({expenses, labor, materials, saleMaterials}).total;
   const balance = calculateWorkBalance({business: {monedaCodigo: "CLP"}, work: {trabajoId: "work-a", negocioId: "business-a", moneda: "CLP"}, sales: [sale], expenses, labor, materialMovements: materials});
   assert.equal(saleMaterials.length, 1, "la Venta confirmada aporta su material");
-  assert.equal(list, 90000, "Lista: totales guardados (20.000 materiales del trabajo + 40.000 horas + 30.000 gastos), sin los 30.000 de la Venta");
-  assert.equal(board, list, "Tablero: la misma función que la Lista (getWorkAccumulatedCost del trabajo)");
+  assert.equal(storedOnly, 90000, "totales guardados: 20.000 materiales del trabajo + 40.000 horas + 30.000 gastos, sin los 30.000 de la Venta");
+  assert.equal(list, 120000, "Lista: los totales guardados más los 30.000 de la Venta");
+  assert.equal(list, workDomain.getWorkCostSummary({expenses, labor, materials, saleMaterials}).total, "Lista = ficha");
+  assert.equal(board, fileCost.total, "Tablero: el mismo cálculo que la ficha (getWorkCostSummary con los materiales de la Venta)");
+  assert.equal(board, 120000, "Tablero: 120.000, no los 90.000 de los totales guardados");
   assert.equal(fileCost.total, 120000, "Ficha: suma además los materiales de la Venta");
   assert.deepEqual({materials: fileCost.materials, labor: fileCost.labor, expenses: fileCost.expenses}, {materials: 50000, labor: 40000, expenses: 30000}, "la línea «Horas · Gastos · Materiales» de la ficha sale de este mismo cálculo y suma su total");
   assert.equal(balance.costoTotal, 120000, "Balance: Functions suma también los materiales de la Venta");
   assert.equal(balance.materialesVenta, 30000);
   assert.equal(fileCost.total, balance.costoTotal, "ficha y balance coinciden");
-  assert.equal(fileCost.total - list, 30000, "la divergencia con Lista y Tablero es exactamente el material de la Venta");
+  assert.equal(list - storedOnly, 30000, "lo que la Lista suma sobre los totales guardados es exactamente el material de la Venta");
+  assert.equal(list, board, "Lista = Tablero");
+  assert.equal(list, balance.costoTotal, "Lista = Balance");
   // Sin Venta confirmada las cuatro cifras coinciden (los totales guardados cubren todo lo demás).
   const noSale = workDomain.getWorkCostSummary({expenses, labor, materials, saleMaterials: []}).total;
-  assert.equal(noSale, list, "sin materiales de Venta, la ficha y la Lista muestran el mismo monto");
+  assert.equal(noSale, storedOnly, "sin materiales de Venta, la ficha y los totales guardados muestran el mismo monto");
+  assert.equal(workDomain.getWorkAccumulatedCost(storedWork, {saleMaterials: []}), noSale, "sin materiales de Venta la Lista no cambia");
+  assert.equal(workDomain.getWorkAccumulatedCost(storedWork), noSale, "sin el segundo argumento tampoco");
+  // Una Venta sin costo histórico disponible no suma, igual que en la ficha.
+  const noCostSale = {...sale, efectosInventario: [{...sale.efectosInventario[0], costoHistoricoDisponible: false}]};
+  const noCostMaterials = workDomain.getWorkSaleMaterialsByWork([noCostSale]).get("work-a");
+  assert.equal(workDomain.getWorkAccumulatedCost(storedWork, {saleMaterials: noCostMaterials}), workDomain.getWorkCostSummary({expenses, labor, materials, saleMaterials: noCostMaterials}).total, "Venta sin costo histórico: Lista = ficha");
+  // Agrupación: solo ventas confirmadas con trabajo; cada trabajo recibe las suyas y los demás no aparecen.
+  const grouped = workDomain.getWorkSaleMaterialsByWork([
+    sale,
+    {...sale, ventaId: "sale-2", id: "sale-2", trabajoId: "work-b", efectosInventario: [{...sale.efectosInventario[0], movimientoId: "sale-move-2", costoTotal: 5000, costoUnitario: 2500}]},
+    {...sale, ventaId: "sale-3", id: "sale-3", estado: "anulada"},
+    {...sale, ventaId: "sale-4", id: "sale-4", trabajoId: ""},
+  ]);
+  assert.deepEqual([...grouped.keys()].sort(), ["work-a", "work-b"], "solo los trabajos con ventas vinculadas");
+  assert.equal(grouped.get("work-a").length, 1, "la venta anulada no aporta material");
+  assert.equal(workDomain.getWorkAccumulatedCost({materialesCostoTotal: 0}, {saleMaterials: grouped.get("work-b")}), 5000, "work-b suma solo su venta");
+  assert.equal(workDomain.getWorkSaleMaterialsByWork().size, 0, "sin ventas, sin grupos");
+  // Con materiales de Venta (y sin salidas del trabajo), el gasto Material sin documento deja de sumar, como en la ficha; el documentado sigue sumando.
+  const materialOnlySale = [{id: "ge1", estado: "vigente", categoria: "MATERIAL", clasificacionCosto: "DIRECTO", monto: 8000, fecha: "2026-03-10"}, {id: "ge2", estado: "vigente", categoria: "MATERIAL", clasificacionCosto: "DIRECTO", monto: 5000, tipoDocumento: "boleta", fecha: "2026-03-11"}];
+  const storedMaterialExpenses = {materialesSalidasTotal: 0, materialesCostoTotal: 0, horasHombreCostoTotal: 0, gastosMontoTotal: 13000, gastosMaterialMontoTotal: 13000, gastosMaterialDocumentadoMontoTotal: 5000};
+  assert.equal(workDomain.getWorkAccumulatedCost(storedMaterialExpenses, {saleMaterials}), 35000, "30.000 de la Venta + 5.000 del gasto Material con boleta; los 8.000 sin documento no suman");
+  assert.equal(workDomain.getWorkAccumulatedCost(storedMaterialExpenses, {saleMaterials}), workDomain.getWorkCostSummary({expenses: materialOnlySale, labor: [], materials: [], saleMaterials}).total, "Lista = ficha con gasto Material y solo materiales de Venta");
+  assert.equal(workDomain.getWorkAccumulatedCost(storedMaterialExpenses), 13000, "sin materiales de Venta ni salidas, el gasto Material suma como siempre");
   assert.equal(calculateWorkBalance({business: {monedaCodigo: "CLP"}, work: {trabajoId: "work-a", negocioId: "business-a", moneda: "CLP"}, sales: [], expenses, labor, materialMovements: materials}).costoTotal, noSale);
 }
-console.log("OK costo acumulado con materiales de Venta: Lista 90.000 = Tablero 90.000; ficha 120.000 = balance 120.000 (difieren en el material de la Venta)");
+console.log("OK costo acumulado con materiales de Venta: Lista 120.000 = Tablero 120.000 = ficha 120.000 = balance 120.000 (totales guardados 90.000 + 30.000 de la Venta)");
 
 // Una sola regla para clasificar los gastos (workModel.mjs): ficha, costo por tarea, «Costos por día» y Balance
 // (calculateWorkBalance, en Functions) muestran la misma clasificación y el mismo total. «Materiales» son solo los de
@@ -1307,7 +1352,7 @@ console.log("OK gasto Material con documento: suma siempre; sin documento se man
   assert.ok(detailSource.length > 1000 && summarySource.length > 500 && commercialSource.length > 500, "los recortes de código existen");
 
   // Ficha: rótulo con lo que incluye, enlace al balance, línea de desglose, sin correo y pestañas fijas.
-  assert.match(summarySource, /<dt><WorkAccumulatedCostLabel includesSaleMaterials \/><\/dt>/, "la ficha rotula lo que incluye: materiales de la Venta");
+  assert.match(summarySource, /<dt><WorkAccumulatedCostLabel \/><\/dt>/, "la ficha usa el mismo rótulo de costo que la Lista y el Tablero");
   assert.match(summarySource, /Horas \{money\(breakdown\.labor\)\} · Gastos \{money\(breakdown\.expenses\)\} · Materiales \{money\(breakdown\.materials\)\}/, "desglose con datos que la ficha ya cargó");
   assert.match(summarySource, /\{!costPending && breakdown && /, "sin desglose mientras carga o falla");
   assert.match(summarySource, /onClick=\{onOpenBalance\}>Ver balance completo<\/button>/);

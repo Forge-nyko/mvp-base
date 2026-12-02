@@ -805,12 +805,31 @@ export function getDefaultBoardWorkId(works = []) {
   return (list.find((work) => !["completado", "cancelado"].includes(work?.estado)) || list[0])?.id || "";
 }
 
-// Lista y Tablero leen totales guardados en el trabajo. Con salidas de inventario, el gasto de tipo Material sin
-// documento no suma; el que tiene documento (gastosMaterialDocumentadoMontoTotal, parte de gastosMaterialMontoTotal)
-// siempre suma. Un trabajo anterior sin ese total guardado se comporta como antes (todo el gasto Material fuera).
-export function getWorkAccumulatedCost(work = {}) {
-  const materialExpense = Number(work.materialesSalidasTotal || 0) > 0 ? Math.max(0, Number(work.gastosMaterialMontoTotal || 0) - Number(work.gastosMaterialDocumentadoMontoTotal || 0)) : 0;
-  return Math.max(0, rounded(Number(work.materialesCostoTotal || 0) + Number(work.horasHombreCostoTotal || 0) + Number(work.gastosMontoTotal || 0) - materialExpense));
+// La Lista lee totales guardados en el trabajo y les suma los materiales de sus ventas confirmadas (`saleMaterials`,
+// de getWorkSaleMaterials), que esos totales no traen: así da la misma cifra que la ficha y el Tablero. Con salidas
+// de inventario del trabajo o con materiales de venta, el gasto de tipo Material sin documento no suma; el que tiene
+// documento (gastosMaterialDocumentadoMontoTotal, parte de gastosMaterialMontoTotal) siempre suma. Un trabajo
+// anterior sin ese total guardado se comporta como antes (todo el gasto Material fuera). Sin `saleMaterials` el
+// resultado es el de siempre.
+export function getWorkAccumulatedCost(work = {}, {saleMaterials = []} = {}) {
+  const hasInventoryMaterials = Number(work.materialesSalidasTotal || 0) > 0 || saleMaterials.length > 0;
+  const materialExpense = hasInventoryMaterials ? Math.max(0, Number(work.gastosMaterialMontoTotal || 0) - Number(work.gastosMaterialDocumentadoMontoTotal || 0)) : 0;
+  const saleMaterialsCost = getWorkCostSummary({saleMaterials}).total;
+  return Math.max(0, rounded(Number(work.materialesCostoTotal || 0) + Number(work.horasHombreCostoTotal || 0) + Number(work.gastosMontoTotal || 0) - materialExpense + saleMaterialsCost));
+}
+
+// Materiales de venta de cada trabajo a partir de las ventas ya cargadas (una sola lectura de la Lista): agrupa por
+// `trabajoId` y aplica a cada grupo la misma regla de la ficha (getWorkSaleMaterials: solo ventas confirmadas).
+// Devuelve Map<trabajoId, saleMaterials[]>; un trabajo sin ventas no aparece.
+export function getWorkSaleMaterialsByWork(sales = []) {
+  const grouped = new Map();
+  (Array.isArray(sales) ? sales : []).forEach((sale) => {
+    const workId = String(sale?.trabajoId || "").trim();
+    if (!workId) return;
+    if (!grouped.has(workId)) grouped.set(workId, []);
+    grouped.get(workId).push(sale);
+  });
+  return new Map([...grouped].map(([workId, workSales]) => [workId, getWorkSaleMaterials(workSales)]));
 }
 
 export function getWorkSaleMaterials(sales = []) {

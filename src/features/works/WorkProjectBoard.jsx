@@ -157,7 +157,7 @@ export default function WorkProjectBoard({
             </div>
             <div className="works-project-board__metric works-project-board__metric--primary">
               <dt><WorkAccumulatedCostLabel /></dt>
-              <dd><strong>{formatMoney(projectCost, currency, businessLocale)}</strong></dd>
+              <dd><strong>{loading || error ? "—" : formatMoney(projectCost, currency, businessLocale)}</strong></dd>
             </div>
           </dl>
         </section>
