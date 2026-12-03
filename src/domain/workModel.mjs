@@ -1,4 +1,5 @@
 import {getBarcodeLookupCandidates, normalizeBarcode} from "./barcode.mjs";
+import {matchesRutSearch} from "./rut.mjs";
 export const WORK_MODEL_VERSION = 2;
 export const WORK_FILE_MODEL_VERSION = 1;
 export const WORK_TASK_MODEL_VERSION = 2;
@@ -85,13 +86,15 @@ export function validateWorkExpenseEvidenceSelection(file, existingCount = 0) {
   return {ok: true, reason: ""};
 }
 
+// `label` es el nombre corto (desgloses, listas); `optionLabel` es solo el texto del desplegable «Tipo de gasto», con
+// un ejemplo para que se entienda. Ninguno de los dos se guarda: se guarda `value`, y `classification` no cambia.
 export const WORK_EXPENSE_CATEGORIES = Object.freeze([
-  {value: "MATERIAL", label: "Material", classification: "DIRECTO"},
-  {value: "MANO_DE_OBRA", label: "Mano de obra", classification: "DIRECTO"},
-  {value: "OPERATIVO", label: "Operativo", classification: "DIRECTO"},
-  {value: "SERVICIO_EXTERNO", label: "Servicio externo", classification: "DIRECTO"},
-  {value: "ADMINISTRATIVO", label: "Administrativo", classification: "INDIRECTO"},
-  {value: "OTRO", label: "Otro", classification: "DIRECTO"},
+  {value: "MATERIAL", label: "Material", optionLabel: "Material · compras de insumos", classification: "DIRECTO"},
+  {value: "MANO_DE_OBRA", label: "Mano de obra", optionLabel: "Mano de obra · pagos de personal", classification: "DIRECTO"},
+  {value: "OPERATIVO", label: "Operativo", optionLabel: "Operativo · bencina, colación, peajes", classification: "DIRECTO"},
+  {value: "SERVICIO_EXTERNO", label: "Servicio externo", optionLabel: "Servicio externo · subcontratos", classification: "DIRECTO"},
+  {value: "ADMINISTRATIVO", label: "Administrativo", optionLabel: "Administrativo · gastos generales", classification: "INDIRECTO"},
+  {value: "OTRO", label: "Otro", optionLabel: "Otro", classification: "DIRECTO"},
 ]);
 
 export const WORK_STATUSES = Object.freeze([
@@ -627,7 +630,8 @@ export function matchesWorkFilters(work, filters = {}) {
   if (filters.responsableUid && filters.responsableUid !== "todos" && work.responsableUid !== filters.responsableUid) return false;
   const query = normalizeWorkSearch(filters.query);
   if (!query) return true;
-  return normalizeWorkSearch([work.numero, work.titulo, work.clienteSnapshot?.nombreRazonSocial, work.clienteSnapshot?.rut].filter(Boolean).join(" ")).includes(query);
+  return normalizeWorkSearch([work.numero, work.titulo, work.clienteSnapshot?.nombreRazonSocial, work.clienteSnapshot?.rut].filter(Boolean).join(" ")).includes(query)
+    || matchesRutSearch(filters.query, work.clienteSnapshot?.rut, work.clienteSnapshot?.identificadorFiscalValor, work.clienteSnapshot?.identificadorFiscalNormalizado);
 }
 
 // Reglas reales de visibilidad/operación de tareas (extraídas de TaskSection
@@ -682,7 +686,8 @@ export function describeWorkTaskDeletionBlockers(blockers = []) {
 export function getWorkTaskProgress(work) {
   const total = Math.max(0, Number(work?.tareasTotal || 0));
   const completed = Math.min(total, Math.max(0, Number(work?.tareasCompletadas || 0)));
-  const percent = Math.min(100, Math.max(0, Number(work?.progresoPct ?? (total ? (completed / total) * 100 : 0))));
+  // El avance del trabajo cuenta tareas completadas, igual que el contador; las subtareas solo aportan al avance de cada tarea.
+  const percent = total ? (completed / total) * 100 : 0;
   return {total, completed, percent: Math.round(percent * 100) / 100};
 }
 
@@ -802,12 +807,31 @@ export function getDefaultBoardWorkId(works = []) {
   return (list.find((work) => !["completado", "cancelado"].includes(work?.estado)) || list[0])?.id || "";
 }
 
-// Lista y Tablero leen totales guardados en el trabajo. Con salidas de inventario, el gasto de tipo Material sin
-// documento no suma; el que tiene documento (gastosMaterialDocumentadoMontoTotal, parte de gastosMaterialMontoTotal)
-// siempre suma. Un trabajo anterior sin ese total guardado se comporta como antes (todo el gasto Material fuera).
-export function getWorkAccumulatedCost(work = {}) {
-  const materialExpense = Number(work.materialesSalidasTotal || 0) > 0 ? Math.max(0, Number(work.gastosMaterialMontoTotal || 0) - Number(work.gastosMaterialDocumentadoMontoTotal || 0)) : 0;
-  return Math.max(0, rounded(Number(work.materialesCostoTotal || 0) + Number(work.horasHombreCostoTotal || 0) + Number(work.gastosMontoTotal || 0) - materialExpense));
+// La Lista lee totales guardados en el trabajo y les suma los materiales de sus ventas confirmadas (`saleMaterials`,
+// de getWorkSaleMaterials), que esos totales no traen: así da la misma cifra que la ficha y el Tablero. Con salidas
+// de inventario del trabajo o con materiales de venta, el gasto de tipo Material sin documento no suma; el que tiene
+// documento (gastosMaterialDocumentadoMontoTotal, parte de gastosMaterialMontoTotal) siempre suma. Un trabajo
+// anterior sin ese total guardado se comporta como antes (todo el gasto Material fuera). Sin `saleMaterials` el
+// resultado es el de siempre.
+export function getWorkAccumulatedCost(work = {}, {saleMaterials = []} = {}) {
+  const hasInventoryMaterials = Number(work.materialesSalidasTotal || 0) > 0 || saleMaterials.length > 0;
+  const materialExpense = hasInventoryMaterials ? Math.max(0, Number(work.gastosMaterialMontoTotal || 0) - Number(work.gastosMaterialDocumentadoMontoTotal || 0)) : 0;
+  const saleMaterialsCost = getWorkCostSummary({saleMaterials}).total;
+  return Math.max(0, rounded(Number(work.materialesCostoTotal || 0) + Number(work.horasHombreCostoTotal || 0) + Number(work.gastosMontoTotal || 0) - materialExpense + saleMaterialsCost));
+}
+
+// Materiales de venta de cada trabajo a partir de las ventas ya cargadas (una sola lectura de la Lista): agrupa por
+// `trabajoId` y aplica a cada grupo la misma regla de la ficha (getWorkSaleMaterials: solo ventas confirmadas).
+// Devuelve Map<trabajoId, saleMaterials[]>; un trabajo sin ventas no aparece.
+export function getWorkSaleMaterialsByWork(sales = []) {
+  const grouped = new Map();
+  (Array.isArray(sales) ? sales : []).forEach((sale) => {
+    const workId = String(sale?.trabajoId || "").trim();
+    if (!workId) return;
+    if (!grouped.has(workId)) grouped.set(workId, []);
+    grouped.get(workId).push(sale);
+  });
+  return new Map([...grouped].map(([workId, workSales]) => [workId, getWorkSaleMaterials(workSales)]));
 }
 
 export function getWorkSaleMaterials(sales = []) {

@@ -623,6 +623,8 @@ module.exports = {
   CLIENT_MODEL_VERSION,
   actualizarClienteHandler,
   archivarClienteHandler,
+  assertReservationOwner,
+  assertStoredClient,
   crearClienteHandler,
   formatChileanRut,
   getClientRutKey,
@@ -630,4 +632,5 @@ module.exports = {
   normalizeChileanRut,
   normalizeClientInput,
   reactivarClienteHandler,
+  validateClienteId,
 };

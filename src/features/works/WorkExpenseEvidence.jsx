@@ -62,7 +62,7 @@ export default function WorkExpenseEvidence({annulled = false, canAttach = false
                 hidden
               />
               <Button type="button" variant="secondary" loading={Boolean(processing)} onClick={() => inputRef.current?.click()}>
-                {processing ? "Subiendo..." : "Adjuntar evidencia"}
+                {processing ? "Subiendo..." : entries.length ? "Agregar otro archivo" : "Adjuntar evidencia"}
               </Button>
               {selectionError && <small className="works-field-error">{selectionError}</small>}
             </label>

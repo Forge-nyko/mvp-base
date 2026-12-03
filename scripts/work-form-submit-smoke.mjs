@@ -150,7 +150,7 @@ try {
     const idle = render(React.createElement(WorkAnnulForm, {...annulProps, processing: ""}));
     assert.doesNotMatch(idle, /aria-busy|disabled=""/);
     // El adicional en carga.
-    const additionalBusy = render(React.createElement(WorkAdditionalsSection, {catalogItems: [], currency: "CLP", canManage: true, processing: "additional-new", onAnnul: () => {}, onCreate: () => {}}));
+    const additionalBusy = render(React.createElement(WorkAdditionalsSection, {catalogItems: [], currency: "CLP", canManage: true, showAmounts: true, processing: "additional-new", onAnnul: () => {}, onCreate: () => {}}));
     assert.match(additionalBusy, /aria-busy="true"[^>]*>[\s\S]*?Registrar adicional/);
   }
   console.log("OK botones de envío: Button con loading y spinner");
@@ -228,7 +228,7 @@ try {
     assert.equal(getAdditionalDraftErrors({...ok, cantidad: "1000000000"}).cantidad, "La cantidad no puede superar 999.999.999,99.");
     assert.equal(getAdditionalDraftErrors({...ok, precioUnitario: "1000000000000"}).precioUnitario, "El precio unitario no puede superar 999.999.999.999,99.");
     assert.equal(canSubmitAdditionalDraft({...ok, cantidad: "1000000000"}), false); assert.equal(canSubmitAdditionalDraft({...ok, precioUnitario: "1000000000000"}), false);
-    const markup = render(React.createElement(WorkAdditionalsSection, {catalogItems: [], currency: "CLP", canManage: true, onAnnul: () => {}, onCreate: () => {}}));
+    const markup = render(React.createElement(WorkAdditionalsSection, {catalogItems: [], currency: "CLP", canManage: true, showAmounts: true, onAnnul: () => {}, onCreate: () => {}}));
     assert.match(markup, /min="0.01" max="999999999.99"/); assert.match(markup, /min="0" max="999999999999.99"/);
     assert.match(additionalsSource, /\{draftErrors\.cantidad && <small className="works-field-error">\{draftErrors\.cantidad\}<\/small>\}/);
     assert.match(additionalsSource, /\{draftErrors\.precioUnitario && <small className="works-field-error">\{draftErrors\.precioUnitario\}<\/small>\}/);
@@ -238,7 +238,7 @@ try {
   // --- Aviso del gasto Material ---
   {
     assert.match(page, /const materialExpenseExcluded = expenseDraft\.categoria === "MATERIAL" && hasWorkInventoryMaterials\(\{materials, saleMaterials\}\);/);
-    assert.match(page, /\{materialExpenseExcluded && <Notice variant="info" className="works-cost-field--wide">Este trabajo ya tiene materiales de inventario, así que un gasto de tipo Material sin documento no suma al costo: se deja fuera para no contar dos veces el mismo material\. Si el material sale de bodega, regístralo en Materiales\. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma\.<\/Notice>\}/);
+    assert.match(page, /\{materialExpenseExcluded && <div className="works-cost-field--wide works-notice-tip"><Notice className="works-notice-tip__notice" variant="info">Un gasto de tipo Material sin documento no suma al costo de este trabajo\.<\/Notice><WorkInfoTip label="Por qué no suma este gasto">Este trabajo ya tiene materiales de inventario, así que ese gasto se deja fuera para no contar dos veces el mismo material\. Si el material sale de bodega, regístralo en Materiales\. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma\.<\/WorkInfoTip><\/div>\}/);
     assert.match(page, /expenses=\{boardDetail\.gastos\} labor=\{boardDetail\.horasHombre\} loading=\{boardLoading\} materials=\{boardDetail\.materiales\}/, "el diálogo de costos entrega los materiales de inventario");
     assert.match(page, /readOnly=\{boardReadOnly\} role=\{role\} runAction=\{runBoardAction\} saleMaterials=\{boardSaleMaterials\}/);
     // La regla que sustenta el aviso es la de siempre (workModel.mjs): la misma que aplica el Balance.

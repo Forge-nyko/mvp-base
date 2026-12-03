@@ -1,6 +1,6 @@
 import React from "react";
 import {ChevronDown, ChevronUp, X} from "lucide-react";
-import BarcodeInput from "../barcode/BarcodeInput";
+import ScanProductButton from "../barcode/ScanProductButton";
 import useBusinessFormat, {useBusinessMoney} from "../../hooks/useBusinessFormat";
 import {getCurrencySymbol} from "../../utils/formatters";
 import Button from "./Button";
@@ -12,8 +12,8 @@ import QuantityStepper from "./QuantityStepper";
 // - mode: "venta" edita `precioUnitario` ("Precio unitario") y "compra" edita `costoUnitario` ("Costo unitario"); sirve
 //   también para la orden de compra. Lo demás (cantidad, descuento, total, quitar) es igual en los dos.
 // - title / titleId: título de la tarjeta, con signos de interrogación ("¿Qué vendes?").
-// - canChange: se puede agregar y quitar (muestra "Escanear producto", si hay `onScanProduct`, y "Agregar desde
-//   inventario"). disabled: los campos están bloqueados. readOnly: valores estáticos, sin campos.
+// - canChange: se puede agregar y quitar (muestra "Escanear producto", la acción principal y primera de la fila, si hay
+//   `onScanProduct`, y "Agregar desde inventario", secundaria). disabled: los campos están bloqueados. readOnly: valores estáticos, sin campos.
 // - moneyStep: paso del importe según los decimales del documento ("any" con 0 decimales, "0.01" con 2).
 // - Ganchos opcionales por línea, para lo propio de cada documento: getMaxQuantity(item), getLineMeta(item) (texto que
 //   se suma a "código · tipo · unidad", p. ej. "Disponible 7"), renderTitleExtra(item) (marca junto al nombre),
@@ -23,6 +23,7 @@ import QuantityStepper from "./QuantityStepper";
 //   descuento), onMoveLine(index, direction) (flechas "Subir"/"Bajar"), renderLineDescription(item, index) (reemplaza el
 //   texto de la descripción, p. ej. por un campo editable), getLineClassName(item) (clase extra de la línea) y notice
 //   (aviso bajo la cabecera).
+// - titleTip: nodo opcional (p. ej. un ícono de ayuda) que se dibuja junto al título, fuera del <h2>.
 // - El símbolo de la moneda sale de la moneda del negocio, con los mismos criterios de formatBusinessMoney.
 const MODES = Object.freeze({
   venta: Object.freeze({priceKey: "precioUnitario", priceLabel: "Precio unitario"}),
@@ -59,6 +60,7 @@ export default function DocumentItemsEditor({
   renderTitleExtra,
   title,
   titleId,
+  titleTip,
 }) {
   const money = useBusinessMoney();
   const {currency, locale} = useBusinessFormat();
@@ -74,11 +76,12 @@ export default function DocumentItemsEditor({
       <header className="ui-step-head">
         <div className="ui-step-head__text">
           <h2 id={titleId} className="ui-step-title">{title}</h2>
+          {titleTip}
           <p className="ui-step-head__count">{countLabel}</p>
         </div>
         {canChange && (
           <div className="ui-step-head__actions">
-            {onScanProduct && <BarcodeInput actionOnly continuous actionLabel="Escanear producto" onSubmit={onScanProduct} />}
+            {onScanProduct && <ScanProductButton onSubmit={onScanProduct} />}
             <Button type="button" variant="secondary" onClick={onOpenCatalog}>Agregar desde inventario</Button>
           </div>
         )}

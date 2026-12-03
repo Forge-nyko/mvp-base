@@ -21,11 +21,18 @@ function safeCurrency(currency) {
   }
 }
 
+// Formato único de los montos negativos: el signo menos va ANTES del símbolo ("-$14.694").
+// Intl con es-CL lo pone después ("$-14.694"), así que se formatea el valor absoluto y se
+// antepone el signo. Un valor que redondea a cero no lleva signo ("$0", no "-$0").
+function formatSignedCurrency(amount, options, locale) {
+  const formatter = new Intl.NumberFormat(safeLocale(locale), options);
+  if (!(amount < 0)) return formatter.format(amount);
+  const formatted = formatter.format(Math.abs(amount));
+  return /[1-9]/.test(formatted) ? `-${formatted}` : formatted;
+}
+
 export function formatMoney(value, currency = DEFAULT_CURRENCY, locale = DEFAULT_LOCALE) {
-  return new Intl.NumberFormat(safeLocale(locale), {
-    style: "currency",
-    currency: safeCurrency(currency),
-  }).format(Number(value || 0));
+  return formatSignedCurrency(Number(value || 0), { style: "currency", currency: safeCurrency(currency) }, locale);
 }
 
 // Monto abreviado para los ejes de los gráficos ("$15 K", "-$1,5 M"). El sufijo
@@ -64,7 +71,7 @@ export function formatBusinessMoney(value, currency = DEFAULT_CURRENCY, locale =
     options.minimumFractionDigits = catalogDecimals;
     options.maximumFractionDigits = catalogDecimals;
   }
-  return new Intl.NumberFormat(safeLocale(locale), options).format(Number(value || 0));
+  return formatSignedCurrency(Number(value || 0), options, locale);
 }
 
 // Símbolo de la moneda del negocio tal como lo escribe formatBusinessMoney ("Bs" en BOB, "$" en CLP), para los campos de

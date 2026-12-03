@@ -135,6 +135,14 @@ negocios/{businessId}/inventoryStatusRequests/{requestId}
 ## Tipos de ítem
 
 - Producto: ítem físico. Incluye stock disponible, stock mínimo, unidad de stock e indicador de stock bajo.
+  **Regla de stock bajo (2026-12-01).** Un único helper, `src/domain/inventoryLowStock.mjs` (`getStockLevel`, `isLowStockByRule`), decide el nivel de stock de un producto y lo comparten la lista, el recuadro «Stock bajo» del resumen, su filtro, la ficha, el aviso de Inicio, Reportes y el panel del Taller:
+  - **Stock bajo:** stock mínimo > 0 y 0 < stock actual <= stock mínimo (el igual cuenta).
+  - **Sin stock:** stock actual <= 0. Es un estado aparte (insignia «Sin stock»), no cuenta en el recuadro «Stock bajo».
+  - **Disponible:** cualquier otro caso. Con stock mínimo 0 o vacío no hay alerta, aunque haya pocas unidades.
+  - **Sin umbral general.** Antes, un producto sin mínimo propio se marcaba con el «Umbral general de stock bajo» del negocio (5 por defecto, con interruptor de alertas): por eso un producto con stock 4 y mínimo 0 aparecía como «Stock bajo». Ese umbral ya no interviene y sus controles se quitaron de Configuración → Inventario; los campos `umbralStockBajo` y `alertasStockBajo` siguen guardados y validados en `businessSettings` (sin efecto), así que no hay cambios en `functions/`.
+  - El ⓘ del formulario de ítem («Cuándo se marca el stock bajo») y el texto guía del campo «Stock mínimo» describen esta regla.
+  - El panel del Taller conserva su aviso anticipado de repuestos «cercanos» al mínimo; los de 0 unidades se muestran como «Sin stock». La regla de la farmacia veterinaria (`inventoryPharmacyIntegrationModel.mjs`) ya era esta misma y no se tocó (la carga Functions).
+  - Efecto en Inicio y Reportes: los productos agotados ya no cuentan como «stock bajo» en esos avisos.
 - Servicio: prestación valorizada. No persiste campos de stock.
 - Actividad: trabajo o tarea valorizada. No persiste campos de stock.
 

@@ -47,7 +47,7 @@ function TaskCardMenu({costs, onDeleteTask, task}) {
   );
 }
 
-function TaskCard({costs, currency, members, onDeleteTask, onOpenTask, task}) {
+function TaskCard({costs, currency, members, onDeleteTask, onOpenTask, showAmounts = false, task}) {
   const {locale: businessLocale} = useBusinessFormat();
   const progress = getTaskProgress(task);
   const taskCost = getWorkCostSummary({...costs, taskId: task.id});
@@ -71,7 +71,7 @@ function TaskCard({costs, currency, members, onDeleteTask, onOpenTask, task}) {
             <progress className="works-task-progress works-task-progress--thin" max="100" value={progress.percent} aria-label={`Avance de ${task.titulo}`} />
           </span>
         )}
-        <span className="works-task-card__cost"><span>Costo asignado</span><span>{formatMoney(taskCost.total, currency, businessLocale)}</span></span>
+        {showAmounts && taskCost.total > 0 && <span className="works-task-card__cost"><span>Costo asignado</span><span>{formatMoney(taskCost.total, currency, businessLocale)}</span></span>}
         {doneAt && <span className="works-task-card__done">Hecho el {formatDate(doneAt, businessLocale)}</span>}
         {waiting && (
           <span className="works-task-card__wait">
@@ -91,7 +91,7 @@ function AddTaskButton({onAddTask}) {
   return <Button type="button" variant="secondary" icon={Plus} className="works-task-board__add" onClick={onAddTask}>Agregar tarea</Button>;
 }
 
-export default function WorkTaskBoard({costs, currency, emptyCopy, members = [], onAddTask, onDeleteTask, onOpenTask, tasks}) {
+export default function WorkTaskBoard({costs, currency, emptyCopy, members = [], onAddTask, onDeleteTask, onOpenTask, showAmounts = false, tasks}) {
   const list = Array.isArray(tasks) ? tasks : [];
   if (!list.length) {
     return (
@@ -108,7 +108,7 @@ export default function WorkTaskBoard({costs, currency, emptyCopy, members = [],
         <section className="works-task-board__column" key={column.id} aria-label={column.label}>
           <header><h4>{column.label}</h4><span>{column.tasks.length}</span></header>
           {column.tasks.length > 0
-            ? <div className="works-task-board__list">{column.tasks.map((task) => <TaskCard costs={costs} currency={currency} key={task.id} members={members} onDeleteTask={onDeleteTask} onOpenTask={onOpenTask} task={task} />)}</div>
+            ? <div className="works-task-board__list">{column.tasks.map((task) => <TaskCard costs={costs} currency={currency} key={task.id} members={members} onDeleteTask={onDeleteTask} onOpenTask={onOpenTask} showAmounts={showAmounts} task={task} />)}</div>
             : <p className="works-task-board__column-empty">Sin tareas</p>}
           {column.id === "por_hacer" && onAddTask && <AddTaskButton onAddTask={onAddTask} />}
         </section>

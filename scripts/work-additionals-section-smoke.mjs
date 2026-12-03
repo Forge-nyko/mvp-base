@@ -58,7 +58,7 @@ try {
     isAdditionalRealizedIncome,
   } = await vite.ssrLoadModule("/src/features/works/WorkAdditionalsSection.jsx");
 
-  const baseProps = {catalogItems: [], currency: "CLP", onAnnul: () => {}, onCreate: () => {}};
+  const baseProps = {catalogItems: [], currency: "CLP", onAnnul: () => {}, onCreate: () => {}, showAmounts: true};
 
   // --- Caso 1: proyecto sin adicionales ---
   const emptyMarkup = renderToStaticMarkup(React.createElement(WorkAdditionalsSection, {...baseProps, additionals: []}));
@@ -93,6 +93,20 @@ try {
   for (const label of ["Ítem", "Cantidad", "Precio unitario"]) assert.match(editableMarkup, new RegExp(`<span class="erp-field__label">${label}</span>`), `etiqueta visible «${label}»`);
   assert.doesNotMatch(editableMarkup, /placeholder="Cantidad"|placeholder="Precio unitario/, "las etiquetas no dependen del placeholder");
   console.log("OK caso 5: OWNER/ADMIN (y por extensión TECNICO/MEMBER vía canOperate) ven el formulario de alta");
+
+  // --- Decisión de producto: sin `showAmounts` no hay precio unitario ni montos, y el alta sigue funcionando ---
+  {
+    const hiddenForm = renderToStaticMarkup(React.createElement(WorkAdditionalsSection, {...baseProps, showAmounts: false, additionals: [additional()], canManage: false, role: "TECNICO", catalogItems: [{id: "item-1", nombre: "Cable UTP", tipoItem: "producto", precioInterno: 1500, precioEfectivo: 1500}]}));
+    assert.doesNotMatch(hiddenForm, /Precio unitario|Precio de venta del ítem|\$\s?\d| × /, "el técnico no ve el precio unitario ni el monto del adicional");
+    assert.match(hiddenForm, /Registrar adicional/, "el técnico sigue pudiendo registrar adicionales");
+    assert.match(hiddenForm, /<span class="erp-field__label">Cantidad<\/span>/);
+    assert.match(hiddenForm, /Cable UTP categoría 6/, "el adicional registrado sigue listado, sin monto");
+    const shown = renderToStaticMarkup(React.createElement(WorkAdditionalsSection, {...baseProps, additionals: [additional()], canManage: true, role: "OWNER"}));
+    assert.match(shown, /×/, "con showAmounts el OWNER ve cantidad × precio");
+    const source = await readFile(new URL("../src/features/works/WorkAdditionalsSection.jsx", import.meta.url), "utf8");
+    assert.match(source, /const payload = \{itemId: draft\.itemId, cantidad: draft\.cantidad, precioUnitario: draft\.precioUnitario\};/, "el precio sigue viajando en el borrador aunque el campo esté oculto");
+    console.log("OK sin showAmounts: adicionales sin precio unitario ni montos y con el alta intacta");
+  }
 
   // --- Caso 6: readonly no puede crear ---
   const readOnlyMarkup = renderToStaticMarkup(React.createElement(WorkAdditionalsSection, {...baseProps, additionals: [], canManage: true, role: "OWNER", readOnly: true}));

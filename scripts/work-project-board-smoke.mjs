@@ -55,7 +55,7 @@ try {
   const render = (props = {}) => renderToStaticMarkup(React.createElement(WorkProjectBoard, {
     actions: baseActions, canManage: true, canOperate: () => true, costs: {expenses: [], labor: [], materials: []}, currency: "CLP",
     currentUserUid: "u1", detail: {tareas: []}, error: "", loading: false, members: [{uid: "u1", nombre: "Nombre no informado", correo: "owner@example.cl"}],
-    onOpenFicha: () => {}, onRetry: () => {}, onSelectWork: () => {}, processing: "", projectCost: 0, renderCosts: () => null, terminal: false,
+    onOpenFicha: () => {}, onRetry: () => {}, onSelectWork: () => {}, processing: "", projectCost: 0, renderCosts: () => null, showAmounts: true, terminal: false,
     work: works[0], workId: "w1", works, ...props,
   }));
 
@@ -89,6 +89,14 @@ try {
   assert.doesNotMatch(withTasks, /Nombre no informado/);
   assert.match(withTasks, /Subtareas 1\/2/); assert.match(withTasks, /<progress[^>]*works-task-progress--thin[^>]*value="50"|<progress[^>]*value="50"[^>]*works-task-progress--thin/, "barra fina de avance de subtareas");
   assert.match(withTasks, /Costo asignado/);
+  // Decisión de producto: sin `showAmounts` (TECNICO y demás que no son OWNER, ADMIN ni FINANZAS) el tablero no muestra ningún monto.
+  const taskWithCost = {detail: {tareas: [task({id: "t1", titulo: "Tender cableado"})]}, costs: {expenses: [{id: "g1", tareaId: "t1", estado: "vigente", monto: 5000, categoria: "OTRO"}, {id: "g2", estado: "vigente", monto: 7000, categoria: "OTRO"}], labor: [], materials: []}};
+  assert.match(render({...taskWithCost, projectCost: 12000}), /Costo acumulado/, "con showAmounts el tablero muestra el costo acumulado");
+  const hiddenBoard = render({...taskWithCost, projectCost: 12000, showAmounts: false});
+  assert.doesNotMatch(hiddenBoard, /Costo acumulado|Costo asignado|works-task-card__cost|\$\s?\d/, "sin showAmounts no hay Costo acumulado, Costo asignado ni ningún monto");
+  assert.match(hiddenBoard, /Gastos, horas y materiales/, "el botón que abre los costos de General sigue disponible");
+  assert.match(hiddenBoard, /Tender cableado/, "las tareas siguen visibles");
+  assert.doesNotMatch(render({...taskWithCost, showAmounts: false, costs: {expenses: [{id: "g1", tareaId: "borrada", estado: "vigente", monto: 5000, categoria: "OTRO"}], labor: [], materials: []}}), /\$\s?\d|Costo asignado/, "la tarjeta Sin tarea asignada tampoco muestra monto");
   // Todo lo demás sale de la tarjeta: va en el panel.
   assert.doesNotMatch(withTasks, /Canalizar|Pasar cable|Pasar cable por el cielo falso|Nueva subtarea|Documentación|<select[^>]*aria-label|Responsable de|Cambiar estado de|Creada/, "subtareas, descripción, documentación y selectores ya no están en la tarjeta");
   assert.doesNotMatch(withTasks, /<progress[^>]*aria-label="Avance de Coordinar visita"/, "sin subtareas no hay barra");
@@ -123,7 +131,7 @@ try {
   {
     const {default: WorkTaskPanel} = await vite.ssrLoadModule("/src/features/works/WorkTaskPanel.jsx");
     const fullTask = task({id: "t1", titulo: "Tender cableado", estado: "en_progreso", modeloTareaVersion: 1, responsableUid: "u1", responsableSnapshot: {correo: "owner@example.cl"}, descripcion: "Pasar cable por el cielo falso", subtareas: [{id: "s1", titulo: "Canalizar", completada: true}, {id: "s2", titulo: "Pasar cable", completada: false}], documentacion: [{id: "d1", texto: "Foto del tramo", autorUid: "u1", creadoEn: "2026-08-02T10:00:00.000Z"}]});
-    const panelProps = {actions: {}, canManage: true, canOperate: () => true, costs: {expenses: [], labor: [], materials: []}, currency: "CLP", members: [{uid: "u1", nombre: "", correo: "owner@example.cl"}], onClose: () => {}, onOpenCosts: () => {}, onRequestTaskState: () => {}, processing: "", task: fullTask, terminal: false};
+    const panelProps = {actions: {}, canManage: true, canOperate: () => true, costs: {expenses: [], labor: [], materials: []}, currency: "CLP", members: [{uid: "u1", nombre: "", correo: "owner@example.cl"}], onClose: () => {}, onOpenCosts: () => {}, onRequestTaskState: () => {}, processing: "", showAmounts: true, task: fullTask, terminal: false};
     const panel = renderToStaticMarkup(React.createElement(WorkTaskPanel, panelProps));
     assert.match(panel, /role="dialog"/); assert.match(panel, /responsive-dialog--medium works-task-panel/, "ResponsiveDialog de tamaño medio, sin panel lateral propio"); assert.match(panel, /Tender cableado/);
     assert.match(panel, /Pasar cable por el cielo falso/, "descripción");

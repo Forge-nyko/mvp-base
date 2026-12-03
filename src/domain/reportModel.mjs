@@ -485,9 +485,8 @@ export function getQuoteMetrics(quotes, range, options = {}) {
   };
 }
 
-// lowStockSettings: configuración de inventario del negocio
-// ({alertasStockBajo, umbralStockBajo}); la regla vive en inventoryLowStock.mjs.
-export function getInventoryMetrics(items, {fallbackCurrency = "CLP", lowStockSettings} = {}) {
+// Stock bajo: la regla única de inventoryLowStock.mjs (mínimo propio > 0 y 0 < stock <= mínimo).
+export function getInventoryMetrics(items, {fallbackCurrency = "CLP"} = {}) {
   const activeProducts = (Array.isArray(items) ? items : []).filter(
     (item) =>
       item.tipoItem === "producto" && (item.estado || "activo") === "activo"
@@ -498,7 +497,7 @@ export function getInventoryMetrics(items, {fallbackCurrency = "CLP", lowStockSe
     return Number.isFinite(cost) && cost > 0 && Number.isFinite(stock) && stock >= 0;
   });
   const lowStockProducts = activeProducts.filter((item) =>
-    isLowStockByRule(item, lowStockSettings)
+    isLowStockByRule(item)
   );
   const coverage = activeProducts.length
     ? (coveredProducts.length / activeProducts.length) * 100

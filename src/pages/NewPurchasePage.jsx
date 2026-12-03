@@ -210,6 +210,7 @@ export default function NewPurchasePage({businessId, role}) {
   const printable = useMemo(() => ({
     ...(purchase || {}),
     ...draft,
+    montoDecimales: documentDecimals,
     numero: purchase?.numero || "Compra por asignar",
     paisCodigo: purchase?.paisCodigo || company?.paisCodigo || "CL",
     moneda: purchase?.moneda || company?.monedaCodigo || "CLP",
@@ -220,7 +221,7 @@ export default function NewPurchasePage({businessId, role}) {
       ? purchase.proveedorSnapshot
       : providers.find((provider) => provider.proveedorId === draft.proveedorId) || {},
     ...totals,
-  }), [company, draft, providers, purchase, totals]);
+  }), [company, documentDecimals, draft, providers, purchase, totals]);
   const money = (value) => formatMoney(value, printable.moneda, printable.locale);
   const catalogEntries = useMemo(() => inventory.map((item) => catalogEntryFromInventoryItem(item, "costoBase")), [inventory]);
   const catalogAddedQuantities = useMemo(() => sumQuantitiesByItem(draft.items), [draft.items]);

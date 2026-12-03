@@ -441,11 +441,21 @@ assert.match(purchasePrint, /po-document-preview/);
 // enlace "Saltar al contenido principal" queda oculto al imprimir con la regla global.
 assert.doesNotMatch(purchasePrint, /@media|@container|<style/, "PurchasePrintView no trae reglas responsivas propias");
 assertSkipLinkHiddenInPrint(fs.readFileSync(new URL("../src/styles/globals.css", import.meta.url), "utf8"), fs.readFileSync(new URL("../src/components/ui/SkipLink.jsx", import.meta.url), "utf8"));
-assert.match(purchasePrint, /Documento asociado/);
-assert.match(purchasePrint, /Unidad \/ naturaleza/);
+// Hoja de Compra con el diseño de la de Venta: caja "Proveedor / Datos de compra", tabla con Código y Unidad, condiciones separadas.
+assert.match(purchasePrint, /Datos de compra/);
+assert.doesNotMatch(purchasePrint, /Documento asociado|Unidad \/ naturaleza/, "los textos anteriores de la hoja ya no se usan");
+assert.match(purchasePrint, /<th>Código<\/th><th>Producto, servicio o actividad<\/th><th>Unidad<\/th>/);
+assert.match(purchasePrint, /<h3>Condiciones comerciales<\/h3>/);
+assert.match(purchasePrint, /<h3>Observaciones<\/h3>/);
+assert.match(purchasePrint, /mulRound/, "el respaldo de lineTotal usa los decimales del documento");
+assert.doesNotMatch(purchasePrint, /Math\.round/, "sin redondeo entero fijo en la hoja");
+// po-document-preview quita el padding de la primera y la última celda; la hoja de Compra lo devuelve (7px, como Venta) sin tocar la Orden de compra.
+assert.match(purchasesCss, /\.po-document-preview\.purchase-document-preview td:first-child, \.po-document-preview\.purchase-document-preview th:first-child \{ padding-left: 7px; \}/);
+assert.match(purchasesCss, /\.po-document-preview\.purchase-document-preview td:last-child, \.po-document-preview\.purchase-document-preview th:last-child \{ padding-right: 7px; \}/);
 assert.match(purchasePrint, /Orden de compra/);
 assert.match(purchasePrint, /Recepci[oó]n/);
-assert.match(purchaseSummary, /discounts > 0 \? `-\$\{money\(discounts\)\}` : money\(0\)/);
+assert.match(purchaseSummary, /buildNetTotalsRows\(\{subtotal: totals\.subtotal, descuentoTotal: discounts, neto: totals\.neto\}\)/, "Subtotal (neto) sin descuentos y Subtotal/Descuentos/Neto con descuentos");
+assert.match(purchaseSummary, /row\.negative \? `-\$\{money\(row\.amount\)\}` : money\(row\.amount\)/);
 console.log("OK compras presentación: trazabilidad humana, documento imprimible y descuento cero");
 
 // Factura duplicada: el número de documento se compara sin espacios sobrantes y en mayúsculas; guiones y ceros cuentan.

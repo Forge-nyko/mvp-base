@@ -44,6 +44,8 @@ const {
   crearClienteHandler,
   reactivarClienteHandler,
 } = require("./clientPersistence");
+const {eliminarClienteHandler} = require("./clientDeletion");
+const {obtenerHistorialClienteHandler} = require("./clientHistory");
 const {
   actualizarVehiculoHandler,
   cambiarPropietarioVehiculoHandler,
@@ -53,6 +55,8 @@ const {
 const {
   iniciarServicioOTHandler,
   completarServicioOTHandler,
+  reabrirServicioOTHandler,
+  definirRepuestosServicioOTHandler,
   finalizarReparacionOTHandler,
   registrarEntregaOTHandler,
   cancelarOTHandler,
@@ -179,6 +183,11 @@ const {
   obtenerResumenPlataformaHandler,
   obtenerUsuarioPlataformaHandler,
 } = require("./platformAdmin");
+const {
+  cambiarCorreoUsuarioPlataformaHandler,
+  editarUsuarioPlataformaHandler,
+  restablecerContrasenaUsuarioPlataformaHandler,
+} = require("./platformUsersAdmin");
 const {VERTICAL_MODULES} = require("./verticalModules");
 const {
   actualizarMembresiaNegocioHandler,
@@ -2393,6 +2402,29 @@ exports.reactivarCliente = onCall(
     reactivarClienteHandler(request, clientPersistenceDependencies)
 );
 
+exports.eliminarCliente = onCall(
+  {
+    maxInstances: 20,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    timeoutSeconds: 30,
+  },
+  async (request) =>
+    eliminarClienteHandler(request, clientPersistenceDependencies)
+);
+
+// Solo lectura: no exige negocio verificado, igual que la lista de clientes.
+exports.obtenerHistorialCliente = onCall(
+  {
+    maxInstances: 20,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    timeoutSeconds: 30,
+  },
+  async (request) =>
+    obtenerHistorialClienteHandler(request, {...clientPersistenceDependencies, requireBusinessAccess})
+);
+
 const vehiclePersistenceDependencies = {
   db,
   HttpsError,
@@ -2478,6 +2510,12 @@ exports.iniciarServicioOT = onCall(vehicleCallableOptions, async (request) =>
 exports.completarServicioOT = onCall(vehicleCallableOptions, async (request) =>
   completarServicioOTHandler(request, workOrderPersistenceDependencies)
 );
+exports.reabrirServicioOT = onCall(vehicleCallableOptions, async (request) =>
+  reabrirServicioOTHandler(request, workOrderPersistenceDependencies)
+);
+exports.definirRepuestosServicioOT = onCall(vehicleCallableOptions, async (request) =>
+  definirRepuestosServicioOTHandler(request, workOrderPersistenceDependencies)
+);
 exports.finalizarReparacionOT = onCall(vehicleCallableOptions, (request) =>
   finalizarReparacionOTHandler(request, workOrderPersistenceDependencies));
 exports.registrarEntregaOT = onCall(vehicleCallableOptions, (request) =>
@@ -2488,6 +2526,45 @@ exports.obtenerEventosCierreOT = onCall(vehicleCallableOptions, (request) =>
   obtenerEventosCierreOTHandler(request, workOrderPersistenceDependencies));
 exports.obtenerHistorialOT = onCall(vehicleCallableOptions, (request) =>
   obtenerHistorialOTHandler(request, workOrderPersistenceDependencies));
+
+// Fotos de recepción del Taller: el archivo se valida y se guarda solo desde el servidor.
+const {fotosRecepcionOTHandler} = require("./workOrderReceptionPhotos");
+exports.fotosRecepcionOT = onCall(
+  {maxInstances: 10, concurrency: 4, memory: "256MiB", timeoutSeconds: 60, region: DEFAULT_FUNCTION_REGION},
+  (request) => fotosRecepcionOTHandler(request, {...workOrderPersistenceDependencies, bucket: adminStorageBucket})
+);
+// Fotos «antes» y «después» de un trabajo (opcionales), con el mismo tratamiento que las de recepción.
+const {fotosServicioOTHandler} = require("./workOrderServicePhotos");
+exports.fotosServicioOT = onCall(
+  {maxInstances: 10, concurrency: 4, memory: "256MiB", timeoutSeconds: 60, region: DEFAULT_FUNCTION_REGION},
+  (request) => fotosServicioOTHandler(request, {...workOrderPersistenceDependencies, bucket: adminStorageBucket})
+);
+// Entrega con trazabilidad: fotos selladas, acta de quien retira y contacto rápido con el cliente.
+const {entregaOTHandler} = require("./workOrderDelivery");
+exports.entregaOT = onCall(
+  {maxInstances: 10, concurrency: 4, memory: "256MiB", timeoutSeconds: 60, region: DEFAULT_FUNCTION_REGION},
+  (request) => entregaOTHandler(request, {...workOrderPersistenceDependencies, bucket: adminStorageBucket})
+);
+// Hallazgos de la ejecución: observaciones con foto obligatoria; solo Owner/Administrador las convierten en trabajo.
+const {hallazgosOTHandler} = require("./workOrderFindings");
+exports.hallazgosOT = onCall(
+  {maxInstances: 10, concurrency: 4, memory: "256MiB", timeoutSeconds: 60, region: DEFAULT_FUNCTION_REGION},
+  (request) => hallazgosOTHandler(request, {...workOrderPersistenceDependencies, bucket: adminStorageBucket})
+);
+// Seguimiento público: enlace de la OT para el personal y consultas públicas (sin sesión) por enlace o patente + RUT.
+const {
+  buscarSeguimientoTallerHandler, consultarSeguimientoTallerHandler, seguimientoOTHandler,
+} = require("./workOrderTracking");
+exports.seguimientoOT = onCall(vehicleCallableOptions, (request) =>
+  seguimientoOTHandler(request, workOrderPersistenceDependencies));
+exports.consultarSeguimientoTaller = onCall(
+  {maxInstances: 10, concurrency: 20, memory: "256MiB", timeoutSeconds: 30, region: DEFAULT_FUNCTION_REGION},
+  (request) => consultarSeguimientoTallerHandler(request, {db, FieldValue, HttpsError})
+);
+exports.buscarSeguimientoTaller = onCall(
+  {maxInstances: 5, concurrency: 20, memory: "256MiB", timeoutSeconds: 30, region: DEFAULT_FUNCTION_REGION},
+  (request) => buscarSeguimientoTallerHandler(request, {db, FieldValue, HttpsError})
+);
 exports.agregarProductoOT = onCall(vehicleCallableOptions, async (request) =>
   agregarProductoOTHandler(request, workOrderPersistenceDependencies)
 );
@@ -2837,14 +2914,14 @@ function buildPlainQuoteEmail({ quote, mensaje, proposalUrl }) {
     "",
     mensaje,
     "",
-    `Cotizacion: ${quote.numero || quote.id || "-"}`,
+    `Cotización: ${quote.numero || quote.id || "-"}`,
     `Fecha: ${formatQuoteDate(quote.fecha, formatQuoteLocale(quote))}`,
     `Total: ${formatQuoteTotal(quote)}`,
-    `Validez: ${validityDays} dias`,
+    `Validez: ${validityDays} días`,
     "",
     "El detalle de los productos, servicios, condiciones comerciales y observaciones se encuentra en el documento PDF adjunto.",
     "",
-    "Revisa y responde la cotizacion en este enlace:",
+    "Revisa y responde la cotización en este enlace:",
     proposalUrl,
     "",
     companyContact || companyAddress ? `Contacto ${companyName}:` : "",
@@ -2939,7 +3016,7 @@ async function sendEmailWithResend({
     const message =
       error.message ||
       error.name ||
-      "El proveedor de correo rechazo el envio.";
+      "El proveedor de correo rechazó el envío.";
     throw new Error(message);
   }
 
@@ -4217,7 +4294,7 @@ const {guardarAtencionVeterinariaHandler} = require("./veterinaryAttentionPersis
 const {guardarBoxVeterinarioHandler} = require("./veterinaryBoxPersistence");
 const {prepararPerfilesVeterinariaHandler} = require("./veterinaryEmployeeProfiles");
 const {operarRecepcionVeterinariaHandler} = require("./veterinaryOffice");
-const {deliverVeterinarySale, VETERINARY_SALE_INTENTS} = require("./veterinaryAttentionSale");
+const {deliverVeterinarySaleFromEvent, VETERINARY_SALE_INTENTS} = require("./veterinaryAttentionSale");
 
 exports.guardarAtencionVeterinaria = onCall(
   {maxInstances: 10, region: DEFAULT_FUNCTION_REGION},
@@ -4253,8 +4330,10 @@ exports.generarVentaAtencionVeterinaria = onDocumentCreated({
   document: "negocios/{businessId}/" + VETERINARY_SALE_INTENTS + "/{atencionId}",
   region: DEFAULT_FUNCTION_REGION,
   maxInstances: 10,
+  memory: "256MiB",
+  timeoutSeconds: 60,
   retry: true,
-}, (event) => deliverVeterinarySale({db, FieldValue, HttpsError, ...event.params}));
+}, (event) => deliverVeterinarySaleFromEvent({db, FieldValue, HttpsError, eventTime: event.time, ...event.params}));
 
 const {guardarRecepcionVeterinariaHandler} = require("./veterinaryReceptionPersistence");
 
@@ -4335,6 +4414,7 @@ const operationalBusinessSettingsDependencies = {
   requireBusinessAccess: requireOperationalBusinessAccess,
 };
 const businessVerificationDependencies = {
+  auth: adminAuth,
   bucket: adminStorageBucket,
   db,
   HttpsError,
@@ -4349,6 +4429,13 @@ const platformAdminDependencies = {
   FieldValue,
   HttpsError,
   verticalModules: VERTICAL_MODULES,
+};
+const platformUsersAdminDependencies = {
+  ...platformAdminDependencies,
+  getEmailSender: getQuoteEmailSender,
+  getResendApiKey,
+  isEmulatorEnvironment,
+  sendEmail: sendEmailWithResend,
 };
 const businessMembershipDependencies = {
   db,
@@ -4548,6 +4635,39 @@ exports.cambiarEstadoUsuarioPlataforma = onCall(
 exports.cambiarModulosEmpresaPlataforma = onCall(
   {maxInstances: 10, memory: "256MiB", region: DEFAULT_FUNCTION_REGION, timeoutSeconds: 30},
   async (request) => cambiarModulosEmpresaPlataformaHandler(request, platformAdminDependencies)
+);
+
+exports.restablecerContrasenaUsuarioPlataforma = onCall(
+  {
+    maxInstances: 10,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    secrets: [RESEND_API_KEY_SECRET, RESEND_FROM_EMAIL_SECRET],
+    timeoutSeconds: 30,
+  },
+  async (request) => restablecerContrasenaUsuarioPlataformaHandler(
+    request,
+    platformUsersAdminDependencies
+  )
+);
+
+exports.cambiarCorreoUsuarioPlataforma = onCall(
+  {
+    maxInstances: 10,
+    memory: "256MiB",
+    region: DEFAULT_FUNCTION_REGION,
+    secrets: [RESEND_API_KEY_SECRET, RESEND_FROM_EMAIL_SECRET],
+    timeoutSeconds: 30,
+  },
+  async (request) => cambiarCorreoUsuarioPlataformaHandler(
+    request,
+    platformUsersAdminDependencies
+  )
+);
+
+exports.editarUsuarioPlataforma = onCall(
+  {maxInstances: 10, memory: "256MiB", region: DEFAULT_FUNCTION_REGION, timeoutSeconds: 30},
+  async (request) => editarUsuarioPlataformaHandler(request, platformUsersAdminDependencies)
 );
 
 exports.eliminarEmpresaPermanentePlataforma = onCall(

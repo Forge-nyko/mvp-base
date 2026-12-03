@@ -4,8 +4,10 @@ import LoadingState from "../../components/ui/LoadingState";
 import StatusBadge from "../../components/ui/StatusBadge";
 import {CostField, WorkFormError} from "./WorkCostParts.jsx";
 import WorkAnnulForm from "./WorkAnnulForm.jsx";
+import WorkInfoTip from "./WorkInfoTip.jsx";
 import useWorkFormSubmit from "./useWorkFormSubmit.js";
 import {getWorkAdditionalCatalogPrice} from "../../domain/workModel.mjs";
+import {describeQuantity} from "../../domain/quantityText.mjs";
 import {formatMoney} from "../../utils/formatters.js";
 import useBusinessFormat from "../../hooks/useBusinessFormat";
 
@@ -87,7 +89,7 @@ export function canAnnulAdditional(additional, {canManage = false} = {}) {
 }
 
 function additionalTaskLabel(tasks, tareaId) {
-  if (!tareaId) return "Trabajo completo";
+  if (!tareaId) return "General";
   return (tasks || []).find((task) => task.id === tareaId)?.titulo || "Tarea no disponible";
 }
 
@@ -105,6 +107,7 @@ export default function WorkAdditionalsSection({
   processing = "",
   readOnly = false,
   role,
+  showAmounts = false,
   tasks = [],
 }) {
   const { locale: businessLocale } = useBusinessFormat();
@@ -144,7 +147,8 @@ export default function WorkAdditionalsSection({
         )}
       </div>
       <p className="works-financial-note">
-        Un adicional pendiente de cobro no es ingreso del trabajo: solo se refleja en el balance cuando se incorpore a una Venta confirmada.
+        Un adicional pendiente de cobro no es ingreso del trabajo.
+        <WorkInfoTip label="Cuándo cuenta un adicional como ingreso">Solo se refleja en el balance cuando se incorpore a una Venta confirmada.</WorkInfoTip>
       </p>
 
       {canOperate && !readOnly && (
@@ -179,7 +183,7 @@ export default function WorkAdditionalsSection({
             />
             {draftErrors.cantidad && <small className="works-field-error">{draftErrors.cantidad}</small>}
           </CostField>
-          <CostField label="Precio unitario">
+          {showAmounts ? <CostField label="Precio unitario">
             <input
               className="erp-control"
               type="number"
@@ -196,7 +200,7 @@ export default function WorkAdditionalsSection({
             {draftErrors.precioUnitario && <small className="works-field-error">{draftErrors.precioUnitario}</small>}
             {missingSalePrice && <small className="works-field-error">{ADDITIONAL_NO_SALE_PRICE_MESSAGE}</small>}
             {priceLocked && !missingSalePrice && <small className="works-cost-hint">Precio de venta del ítem en {currency}. Solo un administrador puede cambiarlo.</small>}
-          </CostField>
+          </CostField> : missingSalePrice && <small className="works-field-error works-cost-field--wide">{ADDITIONAL_NO_SALE_PRICE_MESSAGE}</small>}
           <WorkFormError error={createForm.error} noticeRef={createForm.noticeRef} title="No se pudo registrar el adicional" />
           <Button type="submit" loading={processing === "additional-new"} disabled={(Boolean(processing) && processing !== "additional-new") || !canSubmitAdditionalDraft(draft, draftOptions)}>
             Registrar adicional
@@ -216,7 +220,7 @@ export default function WorkAdditionalsSection({
                 <div>
                   <strong>{entry.itemSnapshot?.nombre || "Ítem sin nombre"}</strong>
                   <span>
-                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {entry.cantidad} {entry.itemSnapshot?.unidad || "unidad"} × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}
+                    {getAdditionalItemTypeLabel(entry.tipoItem)} · {describeQuantity(entry.cantidad, entry.itemSnapshot?.unidad, businessLocale)}{showAmounts && <> × {formatMoney(entry.precioUnitario, entry.moneda || currency, businessLocale)}</>}
                   </span>
                   <small>
                     <StatusBadge variant={getAdditionalStatusVariant(entry.estado)}>{getAdditionalStatusLabel(entry.estado)}</StatusBadge>

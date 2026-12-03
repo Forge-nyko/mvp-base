@@ -45,11 +45,40 @@
 .purchase-notes-grid p { line-height: 1.5; margin: 0; white-space: pre-wrap; }
 .purchase-preview-body { background: var(--color-surface-subtle); border-top: 1px solid var(--color-border-subtle); margin: 0; padding: 18px; }
 
-.purchase-document-preview__context { align-items: start; }
-.purchase-document-preview__context .po-document-preview__section { width: 100%; }
-.purchase-document-preview__footer-notes dl { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
-.purchase-document-preview__footer-notes dt { color: #5f6b7c; font-size: 11px; }
-.purchase-document-preview__footer-notes dd { margin: 2px 0 0; white-space: pre-wrap; }
+/* Hoja imprimible de la compra con el mismo diseño que la de Venta: encabezado con borde grueso, caja de datos de dos
+   columnas, tabla con encabezado azul y caja de totales. Solo estilo, con tokens --color-document-*. Va acotado a
+   .purchase-document-preview: la Orden de compra comparte po-document-preview y no cambia. */
+.purchase-document-preview { --purchase-doc-shade: color-mix(in srgb, var(--color-document-tint) 35%, var(--color-document-paper)); }
+.purchase-document-preview .po-document-preview__header { border-bottom-width: 3px; }
+.purchase-document-preview .po-document-preview__header::after { bottom: -3px; height: 3px; width: 92px; }
+/* Logo: sin caja de ancho fijo (la Orden de compra conserva la suya); se ajusta a cualquier proporción sin recortarse ni deformarse. */
+.purchase-document-preview .po-document-preview__logo { align-items: flex-start; flex: 0 0 auto; justify-content: flex-start; min-height: 0; }
+.purchase-document-preview .po-document-preview__logo img { display: block; height: auto; max-height: 64px; max-width: 160px; object-fit: contain; width: auto; }
+.purchase-document-preview__info-grid { background: var(--purchase-doc-shade); border: 1px solid var(--color-document-border); border-radius: var(--radius-sm); display: grid; grid-template-columns: 1fr 1fr; margin: 20px 0; padding: 15px; }
+.purchase-document-preview__info-grid > div { min-width: 0; }
+.purchase-document-preview__info-grid > div + div { border-left: 1px solid var(--color-document-border); padding-left: 18px; }
+.purchase-document-preview__info-grid h3 { margin: 0 0 7px; }
+.purchase-document-preview__info-grid p { margin: 2px 0; overflow-wrap: anywhere; }
+.purchase-document-preview table { font-size: 12px; }
+.purchase-document-preview th { background: var(--color-document-navy); border-bottom: 0; color: var(--color-document-on-navy); font-size: 12px; letter-spacing: 0; padding: 9px 7px; text-transform: none; }
+.purchase-document-preview td { border: 1px solid var(--color-document-border); padding: 9px 7px; }
+/* po-document-preview quita el padding de la primera y la última celda (td/th :first-child, :last-child); aquí, como en Venta, todas llevan 7px. */
+.po-document-preview.purchase-document-preview td:first-child, .po-document-preview.purchase-document-preview th:first-child { padding-left: 7px; }
+.po-document-preview.purchase-document-preview td:last-child, .po-document-preview.purchase-document-preview th:last-child { padding-right: 7px; }
+.purchase-document-preview tbody tr:nth-child(even) { background: var(--purchase-doc-shade); }
+.purchase-document-preview td span { color: var(--color-document-muted); display: block; margin-top: 3px; white-space: pre-wrap; }
+.purchase-document-preview .po-document-preview__totals { background: var(--purchase-doc-shade); border: 1px solid var(--color-document-border); border-radius: var(--radius-sm); max-width: 340px; padding: 8px 14px; }
+.purchase-document-preview .po-document-preview__totals > div { border-bottom: 1px solid var(--color-document-border); padding: 7px 0; }
+.purchase-document-preview .po-document-preview__totals > div:last-child { border: 0; }
+.purchase-document-preview .po-document-preview__totals > .po-document-preview__total { background: var(--color-document-navy); border: 0; color: var(--color-document-on-navy); margin: 3px -14px -8px; padding: 10px 14px !important; }
+.purchase-document-preview .po-document-preview__total span { color: var(--color-document-on-navy) !important; }
+.purchase-document-preview .po-document-preview__section p { margin: 2px 0; white-space: pre-wrap; }
+/* Solo en pantalla: al imprimir (A4, 688 px útiles) la hoja conserva el diseño de escritorio, como la de Venta. */
+@media screen and (max-width: 720px) {
+  .purchase-document-preview .po-document-preview__logo img { max-height: 48px; max-width: 100px; }
+  .purchase-document-preview__info-grid { grid-template-columns: 1fr; }
+  .purchase-document-preview__info-grid > div + div { border-left: 0; border-top: 1px solid var(--color-document-border); margin-top: 12px; padding-left: 0; padding-top: 12px; }
+}
 
 .purchase-imported-document-summary { background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: 8px; display: grid; gap: 8px; margin-top: 14px; padding: 12px; }
 .purchase-imported-document-summary > span { color: var(--color-text-muted); font-size: 12px; }
@@ -71,13 +100,9 @@
 @media (max-width: 620px) {
   .purchase-provider-card, .purchase-inventory-trace { border-radius: 9px; }
   .purchase-inventory-trace > header { align-items: start; flex-direction: column; gap: 6px; }
-  .purchase-provider-card dl, .purchase-document-summary, .purchase-document-grid, .purchase-notes-grid, .purchase-document-preview__footer-notes dl { grid-template-columns: 1fr; }
+  .purchase-provider-card dl, .purchase-document-summary, .purchase-document-grid, .purchase-notes-grid { grid-template-columns: 1fr; }
   .purchase-document-grid .purchase-field-wide { grid-column: auto; }
   .purchase-preview-body { margin-inline: -12px; overflow: hidden; padding: 8px; }
-}
-
-@media print {
-  .purchase-document-preview__footer-notes { break-inside: avoid; }
 }
 
 /* Modo oscuro (etapa 5, paso 5 de 10: cadena de compras, pasada 2 de 3
@@ -99,14 +124,7 @@
 /* Detalle de una compra confirmada, revertida o cancelada (PurchaseDetailView): solo lectura.
    Solo tokens; el modo oscuro sale de los propios tokens. */
 .purchase-detail__screen { display: grid; gap: var(--space-4); min-width: 0; }
-.purchase-detail__context { display: grid; gap: var(--space-3); }
-.purchase-detail__top { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: space-between; }
-.purchase-detail__title { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.purchase-detail__title h1 { color: var(--color-text-strong); font-size: var(--font-size-xl); margin: 0; overflow-wrap: anywhere; }
-.purchase-detail__facts { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); margin: 0; }
-.purchase-detail__facts > div { background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-2) var(--space-3); }
-.purchase-detail__facts dt { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); text-transform: uppercase; }
-.purchase-detail__facts dd { color: var(--color-text-strong); display: grid; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); gap: var(--space-1); margin: 0; overflow-wrap: anywhere; }
+.purchase-detail .purchase-document-summary { padding: 0; }
 .purchase-detail__heading { margin: 0 0 var(--space-3); }
 .purchase-detail__items { container-type: inline-size; }
 .purchase-detail__table { border-collapse: collapse; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; width: 100%; }

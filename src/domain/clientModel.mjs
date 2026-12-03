@@ -8,6 +8,7 @@ import {
   normalizeChileanRut,
   normalizeCountryCode,
 } from "./fiscalIdentifier.mjs";
+import {getRutCheckDigitMessage, matchesSearchOrRut} from "./rut.mjs";
 import {getClientFiscalCopy} from "./countryFormCopy.mjs";
 import {
   MAX_CONTACT_PHONE_LENGTH,
@@ -20,6 +21,58 @@ export {formatChileanRut, isValidChileanRut, normalizeChileanRut};
 
 export const CLIENT_TYPES = Object.freeze(["persona", "empresa"]);
 export const CLIENT_STATUSES = Object.freeze(["activo", "archivado"]);
+
+// Eliminación permanente (SPEC 001, enmienda 2026-12-01): solo OWNER y ADMIN, y solo un cliente sin historial.
+// Esto solo orienta la interfaz: la autoridad real es la Function eliminarCliente.
+// En la interfaz la persona escribe el nombre exacto del cliente (isClientDeleteConfirmed). La palabra
+// «permanente» ya no se le pide: es solo el protocolo con la Function eliminarCliente, que la sigue exigiendo.
+export const CLIENT_DELETE_CONFIRMATION_WORD = "permanente";
+const CLIENT_DELETE_ROLES = new Set(["OWNER", "ADMIN"]);
+
+export function canDeleteClients(role) {
+  return CLIENT_DELETE_ROLES.has(String(role || "").toUpperCase());
+}
+
+// Coincide con el nombre del cliente ignorando mayúsculas y espacios en los extremos. Sin nombre no hay
+// confirmación posible.
+export function isClientDeleteConfirmed(value, clientName) {
+  const expected = String(clientName ?? "").trim().toLowerCase();
+  if (!expected) return false;
+  return String(value ?? "").trim().toLowerCase() === expected;
+}
+
+// Historial de la ficha (Function obtenerHistorialCliente). Solo presentación: lo que bloquea el borrado
+// lo decide el servidor. "50 o más" cuando la búsqueda llegó al tope.
+export function formatClientHistoryCount(group) {
+  const count = Math.max(0, Number(group?.cantidad) || 0);
+  if (count === 0) return "Ninguna";
+  return group?.limitado ? `${count} o más` : String(count);
+}
+
+// Registros de módulos que dependen del rubro (los que devuelve obtenerHistorialCliente en `otros`): se suman y se
+// muestran con una etiqueta genérica, sin nombrar el módulo. "3 otros registros", "1 otro registro", "50 o más otros registros".
+export const CLIENT_OTHER_HISTORY_LABEL = "Otros registros";
+export function describeClientOtherHistory(others) {
+  const used = (Array.isArray(others) ? others : []).filter((entry) => Number(entry?.cantidad) > 0);
+  if (used.length === 0) return "";
+  const count = used.reduce((sum, entry) => sum + Number(entry.cantidad), 0);
+  if (used.some((entry) => entry.limitado)) return `${count} o más otros registros`;
+  return `${count} ${count === 1 ? "otro registro" : "otros registros"}`;
+}
+
+// Tipos de registro donde el cliente aparece de verdad (cantidad > 0), en minúscula y en orden fijo: ["cotizaciones",
+// "ventas", "otros registros"]. Alimenta el motivo de "no se puede eliminar" de la ficha.
+export function listClientHistoryTypes(history) {
+  const types = ["cotizaciones", "ventas", "trabajos"].filter((key) => Number(history?.[key]?.cantidad) > 0);
+  if (describeClientOtherHistory(history?.otros)) types.push(CLIENT_OTHER_HISTORY_LABEL.toLowerCase());
+  return types;
+}
+
+// "a", "a y b", "a, b y c".
+export function joinClientHistoryTypes(types) {
+  if (types.length <= 1) return types.join("");
+  return `${types.slice(0, -1).join(", ")} y ${types[types.length - 1]}`;
+}
 
 const CLIENT_TYPE_SET = new Set(CLIENT_TYPES);
 const CLIENT_STATUS_SET = new Set(CLIENT_STATUSES);
@@ -101,7 +154,9 @@ export function getClientFieldErrors(raw = {}, countryCode = raw?.paisCodigo || 
   if (!errors.rut && !fiscalValue) {
     errors.rut = `Ingresa el ${getClientFiscalCopy(country, tipoCliente).label} del cliente.`;
   } else if (!errors.rut && !isValidFiscalIdentifier(country, fiscalValue)) {
-    errors.rut = `Ingresa un ${getClientFiscalCopy(country, tipoCliente).label} válido.`;
+    // RUT completo con dígito verificador incorrecto: mensaje específico; si está incompleto, el genérico.
+    errors.rut = (country === "CL" && getRutCheckDigitMessage(fiscalValue)) ||
+      `Ingresa un ${getClientFiscalCopy(country, tipoCliente).label} válido.`;
   }
   if (!errors.nombreRazonSocial && !nombreRazonSocial) {
     errors.nombreRazonSocial = tipoCliente === "persona"
@@ -210,26 +265,20 @@ export function adaptStoredClient(raw = {}) {
   };
 }
 
-function normalizeSearchText(value) {
-  const safeValue = typeof value === "string" ? value : "";
-  return safeValue
-    .slice(0, 500)
-    .trim()
-    .replace(/\s+/g, " ")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("es-CL");
-}
-
+// Nombre, correo y teléfono se buscan como texto; el RUT se suma con coincidencia tolerante (sin importar
+// puntos, guion ni cómo esté guardado). Ver rut.mjs.
 export function matchesClientSearch(client, search) {
-  const query = normalizeSearchText(search).replace(/[^a-z0-9k]/g, "");
-  if (!query) return true;
-  const searchable = normalizeSearchText(
-    `${client?.nombreRazonSocial || ""} ${client?.identificadorFiscalValor || client?.rut || ""} ${
-      client?.identificadorFiscalNormalizado || client?.rutNormalizado || ""
-    }`
-  ).replace(/[^a-z0-9k]/g, "");
-  return searchable.includes(query);
+  const fiscalValues = [
+    client?.identificadorFiscalValor,
+    client?.rut,
+    client?.identificadorFiscalNormalizado,
+    client?.rutNormalizado,
+  ];
+  return matchesSearchOrRut(
+    search,
+    [client?.nombreRazonSocial, client?.email, client?.telefono, ...fiscalValues],
+    fiscalValues
+  );
 }
 
 export function filterSelectableClients(clients, businessId, search = "") {

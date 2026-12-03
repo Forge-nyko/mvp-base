@@ -1,6 +1,8 @@
 import React from "react";
 import Button from "../../components/ui/Button";
 import Notice from "../../components/ui/Notice";
+import ReportsInfoTip from "../reports/ReportsInfoTip";
+import { buildNetTotalsRows } from "../../domain/documentPrintLayout.mjs";
 import { formatMoney } from "../../utils/formatters";
 
 // Resumen de la cotización (borrador). Mismo aspecto que el resumen de Compras y Ventas: título "Resumen", total
@@ -28,17 +30,25 @@ function QuoteSummaryPanel({
 }) {
   const money = (value) => formatMoney(value, currency, locale);
   const creating = savingEstado === "borrador";
+  // Misma regla que las hojas imprimibles: sin descuentos, una sola fila "Subtotal (neto)"; con descuentos, Subtotal arriba y
+  // Neto abajo. El descuento global (campo) y los descuentos por línea quedan entre ambas, en el mismo lugar de siempre.
+  const netRows = buildNetTotalsRows({ subtotal: totals.subtotal, descuentoTotal: totals.descuentoTotal, neto: totals.neto });
+  const firstNetRow = netRows[0];
+  const lastNetRow = netRows.length > 1 ? netRows[netRows.length - 1] : null;
   return (
     <aside className="po-panel po-summary purchase-summary quote-summary no-print" aria-label="Resumen y acciones de la cotización">
       <header className="po-summary__header"><h2>Resumen</h2></header>
       <div className="po-summary__amounts">
-        <SummaryRow label="Subtotal" value={money(totals.subtotal)} />
+        <SummaryRow label={firstNetRow.label} value={money(firstNetRow.amount)} />
         <div className="quote-summary__discount">
-          <label htmlFor="quote-global-discount">Descuento ({currency || "CLP"})</label>
+          <span className="quote-summary__discount-label">
+            <label htmlFor="quote-global-discount">Descuento ({currency || "CLP"})</label>
+            <ReportsInfoTip label="Qué es el descuento global">Es un descuento global sobre toda la cotización, distinto de los "Descuentos por línea", que se aplican a cada ítem.</ReportsInfoTip>
+          </span>
           <input id="quote-global-discount" className="ui-doc-line__input" type="number" min="0" placeholder="0" value={quote.descuento} onChange={onDiscountChange} />
         </div>
         {totals.descuentoItems > 0 && <SummaryRow label="Descuentos por línea" value={`-${money(totals.descuentoItems)}`} />}
-        <SummaryRow label="Subtotal neto" value={money(totals.neto)} />
+        {lastNetRow && <SummaryRow label={lastNetRow.label} value={money(lastNetRow.amount)} />}
         <SummaryRow label={quote.afectaIva === false ? `${taxName || "Impuesto"} (exenta)` : `${taxName || "IVA"} ${taxRate}%`} value={money(totals.iva)} />
         <SummaryRow label="Total" value={money(totals.total)} strong />
       </div>

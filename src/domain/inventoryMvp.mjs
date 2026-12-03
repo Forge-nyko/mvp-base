@@ -3,7 +3,7 @@ import {
   calculateEffectiveInternalPrice,
 } from "./pricing.js";
 import {formatChileanRut} from "./fiscalIdentifier.mjs";
-import {isLowStockByRule} from "./inventoryLowStock.mjs";
+import {getStockLevel, isLowStockByRule} from "./inventoryLowStock.mjs";
 import {getBarcodeLookupCandidates} from "./barcode.mjs";
 import {hasMaxDecimals, isMoneyAmount, mulRound, roundMoney, sanitizeDecimals, sumMoney} from "./money.mjs";
 
@@ -285,15 +285,16 @@ export function adaptInventoryItem(item = {}, options = undefined) {
   return adapted;
 }
 
-// lowStockSettings: configuración de inventario del negocio
-// ({alertasStockBajo, umbralStockBajo}). La regla vive en inventoryLowStock.mjs.
-export function isInventoryLowStock(item, lowStockSettings) {
+// Nivel de stock de un ítem para la lista, la ficha y el filtro: "sin_stock", "stock_bajo" o "disponible" (solo
+// productos activos; el resto, null). La regla vive en inventoryLowStock.mjs.
+export function getInventoryStockLevel(item) {
   const adapted = adaptInventoryItem(item);
-  return (
-    adapted.tipoItem === "producto" &&
-    adapted.estado === "activo" &&
-    isLowStockByRule(adapted, lowStockSettings)
-  );
+  if (adapted.tipoItem !== "producto" || adapted.estado !== "activo") return null;
+  return getStockLevel(adapted);
+}
+
+export function isInventoryLowStock(item) {
+  return getInventoryStockLevel(item) === "stock_bajo";
 }
 
 // Valor del stock de un producto (ítem ya adaptado) para el recuadro "Costo del inventario": el valor vigente
@@ -316,7 +317,7 @@ export function acquisitionIncludesTax(entry) {
   return Number.isFinite(tax) && tax > 0;
 }
 
-export function summarizeInventory(items, { lowStockSettings } = {}) {
+export function summarizeInventory(items) {
   const active = (Array.isArray(items) ? items : [])
     .map(adaptInventoryItem)
     .filter((item) => item.estado === "activo");
@@ -325,7 +326,7 @@ export function summarizeInventory(items, { lowStockSettings } = {}) {
     total: active.length,
     products: products.length,
     servicesAndActivities: active.length - products.length,
-    lowStock: products.filter((item) => isLowStockByRule(item, lowStockSettings)).length,
+    lowStock: products.filter((item) => isLowStockByRule(item)).length,
     inventoryCost: products.reduce((total, item) => total + getInventoryStockValue(item), 0),
   };
 }

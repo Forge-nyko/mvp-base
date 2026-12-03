@@ -2,8 +2,10 @@ import { collection, getDocs, query, where } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
 import { assertClientWriteAllowed } from "../config/firebaseEnvironment.mjs";
 import {
+  CLIENT_DELETE_CONFIRMATION_WORD,
   adaptStoredClient,
   buildClientMutationPayload,
+  isClientDeleteConfirmed,
 } from "../domain/clientModel.mjs";
 import { db, getFirebaseFunctions } from "../firebase/firebaseConfig";
 import { clientsCollectionPath } from "../firebase/firestorePaths";
@@ -103,6 +105,34 @@ export async function archivarCliente(businessId, clienteId) {
   const response = await callable({
     businessId: requireBusinessId(businessId),
     clienteId: requireClienteId(clienteId),
+  });
+  return response.data;
+}
+
+// Historial de la ficha: cantidades y los más recientes de cotizaciones, ventas y trabajos, más una cantidad
+// de otros registros (módulos según el rubro). Lo resuelve el servidor porque el rol puede no leer todas esas colecciones.
+export async function obtenerHistorialCliente(businessId, clienteId) {
+  const callable = httpsCallable(functions, "obtenerHistorialCliente");
+  const response = await callable({
+    businessId: requireBusinessId(businessId),
+    clienteId: requireClienteId(clienteId),
+  });
+  return response.data;
+}
+
+// Eliminación permanente: aquí se valida que se escribió el nombre del cliente. La Function sigue exigiendo su
+// palabra de protocolo (CLIENT_DELETE_CONFIRMATION_WORD), que enviamos nosotros; además rechaza si el cliente
+// tiene historial (se ha usado en algún documento o registro).
+export async function eliminarCliente(businessId, clienteId, nombreEscrito, nombreCliente) {
+  assertClientWriteAllowed("eliminar clientes");
+  if (!isClientDeleteConfirmed(nombreEscrito, nombreCliente)) {
+    throw new Error("Escribe el nombre exacto del cliente para confirmar la eliminación.");
+  }
+  const callable = httpsCallable(functions, "eliminarCliente");
+  const response = await callable({
+    businessId: requireBusinessId(businessId),
+    clienteId: requireClienteId(clienteId),
+    confirmacion: CLIENT_DELETE_CONFIRMATION_WORD,
   });
   return response.data;
 }

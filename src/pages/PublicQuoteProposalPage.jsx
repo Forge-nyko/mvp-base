@@ -263,6 +263,7 @@ function PublicQuoteProposalPage() {
 
       <ResponsiveDialog
         open={dialog === "accept"}
+        layerClassName="public-proposal-dialog-layer"
         onClose={() => !responding && setDialog("")}
         size="small"
         title="Aceptar propuesta"
@@ -294,6 +295,7 @@ function PublicQuoteProposalPage() {
 
       <ResponsiveDialog
         open={dialog === "reject"}
+        layerClassName="public-proposal-dialog-layer"
         onClose={() => !responding && setDialog("")}
         size="small"
         title="Rechazar propuesta"

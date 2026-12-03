@@ -2,7 +2,10 @@
 
 const {createHash} = require("node:crypto");
 const {importVeterinaryModel} = require("./veterinaryModels");
-const {requireVeterinaryProfessionalAccess} = require("./veterinaryProfessionalAccess");
+
+// Administrar boxes es solo de OWNER y ADMIN con el módulo Veterinaria habilitado; es lo mismo que permiten la interfaz y
+// firestore.rules. No se usa requireVeterinaryProfessionalAccess porque ese guardia también admite MEMBER con perfil asignado.
+const BOX_MANAGEMENT_ROLES = ["OWNER", "ADMIN"];
 
 function veterinaryBoxId(key) {
   // Debe coincidir con las reservas de box creadas antes del catálogo.
@@ -10,11 +13,12 @@ function veterinaryBoxId(key) {
 }
 
 async function guardarBoxVeterinarioHandler(request, dependencies) {
-  const context = await requireVeterinaryProfessionalAccess(request, dependencies);
-  if (context.assignedOnly) {
-    throw new dependencies.HttpsError("permission-denied", "Tu perfil no puede administrar los boxes de atención.");
-  }
-  return createVeterinaryBox(request.data?.nombre, {...dependencies, ...context});
+  const {db, HttpsError, requireBusinessAccess} = dependencies;
+  const {businessId, businessRef, uid} = await requireBusinessAccess(request, {db, HttpsError}, {
+    roles: BOX_MANAGEMENT_ROLES,
+    requiredVerticalModule: "veterinaria",
+  });
+  return createVeterinaryBox(request.data?.nombre, {...dependencies, businessId, businessRef, uid});
 }
 
 async function createVeterinaryBox(input, {

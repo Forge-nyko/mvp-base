@@ -61,7 +61,7 @@ function UnitSelector({ error, id = "inventory-unit", onChange, type, value }) {
 
   return (
     <div className="inventory-unit-selector">
-      <label htmlFor={id}>Unidad</label>
+      <label htmlFor={id}>Unidad de medida</label>
       <input
         ref={inputRef}
         id={id}

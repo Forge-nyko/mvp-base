@@ -49,8 +49,9 @@ const ADMINISTRATIVE_ORDER_FIELDS = [
   "pacienteId", "origen", "estado", "box", "tipoAtencion", "profesionalUid", "profesionalNombre",
 ];
 const ORDER_TRIAGE_PROJECTION = ["recepcion.horaLlegada", "recepcion.recibidaEn", "triage.prioridad", "recibidoEn", "creadoEn"];
+const ORDER_ACTIVITY_FIELDS = ["iniciadaEn", "finalizadaEn", "canceladaEn"];
 const ADMINISTRATIVE_ORDER_PROJECTION = [
-  ...ADMINISTRATIVE_ORDER_FIELDS, "citaId", "triagePendiente", ...ORDER_TRIAGE_PROJECTION,
+  ...ADMINISTRATIVE_ORDER_FIELDS, "citaId", "triagePendiente", ...ORDER_TRIAGE_PROJECTION, ...ORDER_ACTIVITY_FIELDS,
 ];
 const SECRETARIA_OPERATIONS = new Set([
   "crearPaciente", "agendar", "reprogramar", "presente", "ausente", "cancelar", "asignarProfesional", "crearCliente", "crearVenta",
@@ -210,10 +211,15 @@ function orderArrival(order) {
 }
 
 function administrativeOrder(order) {
+  const activity = Object.fromEntries(ORDER_ACTIVITY_FIELDS.flatMap((field) => {
+    const stamp = order[field]?.toMillis?.() ?? order[field];
+    return Number.isFinite(stamp) ? [[field, stamp]] : [];
+  }));
   return {
     id: order.id,
     ...subset(order, ADMINISTRATIVE_ORDER_FIELDS.filter((field) => typeof order[field] === "string")),
     ...orderArrival(order),
+    ...activity,
     triagePendiente: order.triagePendiente === true,
     puedeAsignar: canAssignOfficeOrder(order),
   };

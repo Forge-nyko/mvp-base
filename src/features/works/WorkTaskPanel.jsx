@@ -45,7 +45,7 @@ function PanelSection({children, count, title}) {
   );
 }
 
-function PanelBody({actions, canManage, canOperate, costs, currency, members, onOpenCosts, onRequestAnnulDocumentation, onRequestDelete, onRequestTaskState, processing, task, terminal}) {
+function PanelBody({actions, canManage, canOperate, costs, currency, members, onOpenCosts, onRequestAnnulDocumentation, onRequestDelete, onRequestTaskState, processing, showAmounts = false, task, terminal}) {
   const {locale: businessLocale} = useBusinessFormat();
   const [subtaskTitle, setSubtaskTitle] = useState("");
   const [subtaskError, setSubtaskError] = useState("");
@@ -212,11 +212,11 @@ function PanelBody({actions, canManage, canOperate, costs, currency, members, on
 
       <PanelSection title="Costos">
         <div className="works-task-panel__cost">
-          <div>
+          {showAmounts && <div>
             <span>Costo asignado</span>
             <strong>{formatMoney(taskCost.total, currency, businessLocale)}</strong>
             <small className="works-task-panel__breakdown">Horas {formatMoney(taskCost.labor, currency, businessLocale)} · Gastos {formatMoney(taskCost.expenses, currency, businessLocale)} · Materiales {formatMoney(taskCost.materials, currency, businessLocale)}</small>
-          </div>
+          </div>}
           <Button type="button" variant="secondary" onClick={() => onOpenCosts({scope: task.id, title: task.titulo})}>Gastos, horas y materiales</Button>
         </div>
       </PanelSection>

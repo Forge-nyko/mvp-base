@@ -11,7 +11,10 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 // en "system" seguiría aplicando el tema del sistema encima de una elección
 // hecha en la otra.
 export const THEME_STORAGE_KEY = "valoracloud.theme";
-export const THEME_PREFERENCES = Object.freeze(["system", "light", "dark"]);
+// "graphite" es una variante del oscuro: data-theme="dark" más
+// data-palette="graphite" (ver tokens.css). "system" solo elige entre claro y
+// oscuro; nunca resuelve a grafito.
+export const THEME_PREFERENCES = Object.freeze(["system", "light", "dark", "graphite"]);
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 const ThemePreferenceContext = createContext(null);
 
@@ -29,8 +32,12 @@ function systemPrefersDark() {
 }
 
 function applyThemePreference(preference) {
-  const dark = preference === "dark" || (preference === "system" && systemPrefersDark());
-  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  const root = document.documentElement;
+  const graphite = preference === "graphite";
+  const dark = graphite || preference === "dark" || (preference === "system" && systemPrefersDark());
+  root.setAttribute("data-theme", dark ? "dark" : "light");
+  if (graphite) root.setAttribute("data-palette", "graphite");
+  else root.removeAttribute("data-palette");
 }
 
 export function ThemePreferenceProvider({ children }) {

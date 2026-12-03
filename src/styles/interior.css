@@ -3256,6 +3256,20 @@
   white-space: nowrap;
 }
 
+/* Desglose de Ganancia (BreakdownTable): no tiene <thead>; la etiqueta de cada fila es un
+   <th scope="row">. Sin esto heredaba el estilo de cabecera de columna (fondo, línea inferior
+   marcada) y la banda cubría solo la columna izquierda. Aquí se ve como una celda normal. */
+.reports-detail-grid .reports-top-list-table tbody th {
+  background: transparent;
+  border-bottom: 0;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-default);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-regular);
+  padding: 8px 9px;
+  text-transform: none;
+}
+
 /* R6: la fila resalta al pasar el cursor, para seguirla de punta a punta. */
 .reports-top-list-table tbody tr:hover > td,
 .reports-top-list-table tbody tr:hover > th {
@@ -4877,15 +4891,23 @@
 
 .clients-actions-column {
   text-align: right !important;
+  white-space: nowrap;
   width: 100px;
 }
 
+/* La columna toma el ancho de sus botones (Cotizar + iconos); el tope de 280px de .clients-table td no aplica aquí. */
+.clients-table td.clients-actions-column {
+  max-width: none;
+}
+
 .clients-actions-column--quote {
-  width: 210px;
+  width: 260px;
 }
 
 .client-row-actions {
+  align-items: center;
   display: flex;
+  flex-wrap: nowrap;
   gap: var(--space-1);
   justify-content: flex-end;
 }
@@ -4898,8 +4920,10 @@
   color: var(--color-text-default);
   cursor: pointer;
   display: inline-flex;
+  flex: none;
   height: 38px;
   justify-content: center;
+  white-space: nowrap;
   width: 38px;
 }
 
@@ -4986,7 +5010,139 @@
 
 .client-card > .client-row-actions {
   border-top: 1px solid var(--color-border-subtle);
+  flex-wrap: wrap;
   padding-top: var(--space-3);
+}
+
+/* Ficha del cliente: el nombre es un botón (acceso por teclado) y la fila o tarjeta también abre la ficha. */
+.client-name-link {
+  background: none;
+  border: 0;
+  color: var(--color-text-strong);
+  cursor: pointer;
+  font: inherit;
+  font-weight: inherit;
+  padding: 0;
+  text-align: left;
+}
+
+.client-name-link:hover {
+  color: var(--color-text-brand);
+  text-decoration: underline;
+}
+
+.client-name-link:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: var(--focus-offset);
+}
+
+/* Estado como insignia junto al título de la ficha. */
+.client-detail__title {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.client-detail__section {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.client-detail__section h3 {
+  color: var(--color-text-strong);
+  font-size: var(--font-size-sm);
+  margin: 0;
+}
+
+.client-detail__grid,
+.client-detail__history {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+
+.client-detail__grid > div,
+.client-detail__history > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.client-detail__grid dt,
+.client-detail__history dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.client-detail__grid dd,
+.client-detail__history dd {
+  color: var(--color-text-default);
+  font-size: var(--font-size-sm);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.client-detail__history dd small {
+  color: var(--color-text-muted);
+  display: block;
+  font-size: var(--font-size-xs);
+}
+
+.client-detail__history-list {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+
+.client-detail__history-list a {
+  color: var(--color-text-brand);
+}
+
+.client-detail__notes {
+  color: var(--color-text-default);
+  font-size: var(--font-size-sm);
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.client-detail__history-note {
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-default);
+  font-size: var(--font-size-sm);
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.client-detail__history-note--free {
+  background: var(--color-success-50);
+  border-color: var(--color-success-200);
+}
+
+.client-detail__history-note--used {
+  background: var(--color-warning-50);
+  border-color: var(--color-warning-200);
+  margin-top: var(--space-3);
+}
+
+.client-detail__history-error {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+@media (max-width: 640px) {
+  .client-detail__grid,
+  .client-detail__history {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .client-form {

@@ -234,6 +234,9 @@ export default function EmployeesPage({businessId, role, currentUserUid = "", en
   const [profileError, setProfileError] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [creatingPreset, setCreatingPreset] = useState(false);
+  // Desactivar un acceso y eliminar un perfil piden confirmación con un diálogo de la app (sin confirm() nativo).
+  const [pendingAction, setPendingAction] = useState(null);
+  const [confirmingAction, setConfirmingAction] = useState(false);
   const canRead = canReadBusinessMembers(role);
   const canManage = canManageBusinessMembers(role);
   const veterinaryProfilesEnabled = Boolean(businessVerified && enabledModules?.includes("veterinaria"));
@@ -349,9 +352,11 @@ export default function EmployeesPage({businessId, role, currentUserUid = "", en
   };
   const changeStatus = (member) => {
     const estado = member.estado === "activo" ? "inactivo" : "activo";
-    if (estado === "inactivo" && !globalThis.confirm(`¿Desactivar el acceso de ${memberName(member)}?`)) return;
-    updateMember(member, {estado}, estado === "activo" ? `${memberName(member)} recuperó el acceso.` : `${memberName(member)} quedó sin acceso.`);
+    if (estado === "inactivo") { setPendingAction({type: "deactivate", member}); return; }
+    applyStatusChange(member, estado);
   };
+  const applyStatusChange = (member, estado) =>
+    updateMember(member, {estado}, estado === "activo" ? `${memberName(member)} recuperó el acceso.` : `${memberName(member)} quedó sin acceso.`);
 
   const openProfile = (profile = null) => {
     setEditingProfile(profile); setProfileError("");
@@ -372,11 +377,22 @@ export default function EmployeesPage({businessId, role, currentUserUid = "", en
     } catch (error) { setProfileError(cleanError(error, "No pudimos guardar el perfil.")); }
     finally { setSavingProfile(false); }
   };
-  const deleteProfile = async (profile) => {
-    if (!globalThis.confirm(`¿Eliminar el perfil ${profile.nombre}?`)) return;
+  const deleteProfile = (profile) => setPendingAction({type: "deleteProfile", profile});
+  const runDeleteProfile = async (profile) => {
     try { await eliminarPerfilEmpleado(businessId, profile.id); setFeedback({text: "Perfil eliminado.", error: false}); await loadData(); }
     catch (error) { setFeedback({text: cleanError(error, "No pudimos eliminar el perfil."), error: true}); }
   };
+  const closePendingAction = () => { if (!confirmingAction) setPendingAction(null); };
+  const confirmPendingAction = async () => {
+    if (!pendingAction || confirmingAction) return;
+    const action = pendingAction;
+    setConfirmingAction(true);
+    try {
+      if (action.type === "deactivate") await applyStatusChange(action.member, "inactivo");
+      else if (action.type === "deleteProfile") await runDeleteProfile(action.profile);
+    } finally { setConfirmingAction(false); setPendingAction(null); }
+  };
+  const pendingIsDeactivate = pendingAction?.type === "deactivate";
 
   const addVeterinarianPreset = async () => {
     if (!canPrepareVeterinaryProfiles || creatingPreset || getEmployeePresetStatus(profiles, VETERINARIAN_PRESET) !== "disponible") return;
@@ -416,6 +432,7 @@ export default function EmployeesPage({businessId, role, currentUserUid = "", en
     {canPrepareVeterinaryProfiles && veterinaryProfilesError && !loadError && <div className="employees-message employees-message--error"><span>No pudimos preparar los perfiles de Veterinaria.</span><Button type="button" variant="secondary" icon={RefreshCw} onClick={loadData} disabled={loading}>Reintentar</Button></div>}
     {tab === "profiles" ? profilePanel : loading && members.length === 0 ? <section className="erp-panel"><SkeletonRegion label="Cargando empleados y perfiles..."><SkeletonTable columns={canManage ? 5 : 4} /></SkeletonRegion></section> : loadError && members.length === 0 ? null : <section className="erp-panel"><header className="employees-panel-header"><div><h2 className="erp-panel-title">Usuarios con acceso</h2><p className="erp-secondary-text">Perfiles asignados en esta empresa.</p></div>{!loadError && <span className="employees-count">{members.length} {members.length === 1 ? "persona" : "personas"}</span>}</header><div className="erp-table-region"><table className="erp-table employees-table"><thead><tr><th>Nombre</th><th>Perfil</th><th>Estado</th><th>Incorporación</th>{canManage && <th>Acciones</th>}</tr></thead><tbody>{members.map((member) => <tr key={member.uid}><td><strong className="employees-person__name">{memberName(member)}</strong>{memberEmailLine(member) && <span className="employees-person__email">{memberEmailLine(member)}</span>}</td><td><StatusBadge variant={member.rol === "OWNER" ? "warning" : "neutral"}>{profileLabel(member)}</StatusBadge></td><td><StatusBadge variant={member.estado === "activo" ? "success" : "neutral"}>{BUSINESS_MEMBER_STATUS_LABELS[member.estado]}</StatusBadge></td><td>{member.fechaIncorporacion ? new Date(member.fechaIncorporacion).toLocaleDateString("es-CL") : "—"}</td>{canManage && <td><MemberActions member={member} profiles={assignableCustomProfiles} veterinaryProfiles={veterinaryProfiles} actorRole={role} currentUserUid={currentUserUid} loading={loading} busy={processingUid === member.uid} onProfile={changeProfile} onStatus={changeStatus} /></td>}</tr>)}</tbody></table></div></section>}
     {canManage && tab === "employees" && <TeamInvitationsPanel status={invitationsStatus} groups={groupBusinessInvitations(invitations.map((item) => adaptBusinessInvitation(item, profiles)))} busyId={invitationBusyId} onRevoke={revokeInvitation} onReinvite={reinvite} onRetry={loadInvitations} />}
+    <ResponsiveDialog open={Boolean(pendingAction)} onClose={closePendingAction} size="small" eyebrow={pendingIsDeactivate ? "Empleados" : "Perfiles y permisos"} title={pendingIsDeactivate ? "Desactivar acceso" : "Eliminar perfil"} description={pendingIsDeactivate ? `¿Desactivar el acceso de ${pendingAction ? memberName(pendingAction.member) : ""}?` : `¿Eliminar el perfil ${pendingAction?.profile?.nombre ?? ""}?`} footer={<><Button type="button" variant="secondary" disabled={confirmingAction} onClick={closePendingAction}>Cancelar</Button><Button type="button" variant="danger" loading={confirmingAction} onClick={confirmPendingAction}>{confirmingAction ? "Procesando..." : pendingIsDeactivate ? "Desactivar acceso" : "Eliminar perfil"}</Button></>} />
     <ResponsiveDialog open={addOpen} onClose={() => {if (!adding) setAddOpen(false);}} title="Invitar usuario" eyebrow="Empleados" description="La persona recibe la invitación y decide si la acepta." size="small" initialFocusRef={emailRef} footer={<><Button type="button" variant="secondary" disabled={adding} onClick={() => setAddOpen(false)}>Cancelar</Button><Button type="submit" form="employee-add-form" disabled={loading} loading={adding}>{adding ? "Enviando..." : "Enviar invitación"}</Button></>}><form id="employee-add-form" className="employees-add-form" onSubmit={inviteMember}><label className="erp-field"><span className="erp-field__label">Correo de acceso</span><input ref={emailRef} className="erp-control" type="email" value={email} onChange={(event) => {setEmail(event.target.value); setEmailError("");}} placeholder="persona@empresa.cl" /></label><label className="erp-field"><span className="erp-field__label">Perfil</span><select className="erp-control" value={newSelection} onChange={(event) => setNewSelection(event.target.value)}><ProfileOptions profiles={assignableCustomProfiles} veterinaryProfiles={veterinaryProfiles} actorRole={role} /></select></label>{emailError && <p className="employees-form-error" role="alert">{emailError}</p>}</form></ResponsiveDialog>
     <ResponsiveDialog open={profileOpen} onClose={() => {if (!savingProfile) setProfileOpen(false);}} title={editingProfile ? "Editar perfil" : "Crear perfil"} eyebrow="Perfiles y permisos" description="Elige los módulos a los que tendrá acceso." size="medium" initialFocusRef={profileNameRef} footer={<><Button type="button" variant="secondary" disabled={savingProfile} onClick={() => setProfileOpen(false)}>Cancelar</Button><Button type="submit" form="employee-profile-form" loading={savingProfile}>{savingProfile ? "Guardando..." : "Guardar perfil"}</Button></>}>
       <form id="employee-profile-form" className="employees-add-form" onSubmit={saveProfile}>

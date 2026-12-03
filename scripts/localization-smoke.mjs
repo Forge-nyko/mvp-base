@@ -5,7 +5,7 @@ import {adaptStoredPurchase} from "../src/domain/purchaseModel.mjs";
 import {adaptStoredPurchaseOrder} from "../src/domain/purchaseOrderModel.mjs";
 import {adaptStoredQuote} from "../src/domain/quoteModel.mjs";
 import {adaptStoredSale} from "../src/domain/saleModel.mjs";
-import {formatMoney, formatNumber} from "../src/utils/formatters.js";
+import {formatBusinessMoney, formatMoney, formatNumber} from "../src/utils/formatters.js";
 
 const require = createRequire(import.meta.url);
 const {
@@ -80,6 +80,22 @@ for (const [country, currency, locale] of [
   );
   assert.ok(formatMoney(1000.5, currency, locale));
   assert.ok(formatNumber(1000.5, locale));
+}
+
+// Montos negativos: un único formato con el signo ANTES del símbolo ("-$14.694"), nunca "$-14.694".
+{
+  const plain = (text) => text.replace(/\s/g, " ");
+  assert.equal(formatMoney(-14694, "CLP", "es-CL"), "-$14.694");
+  assert.equal(formatBusinessMoney(-14694, "CLP", "es-CL"), "-$14.694");
+  assert.equal(formatMoney(14694, "CLP", "es-CL"), "$14.694");
+  assert.equal(formatMoney(-0.2, "CLP", "es-CL"), "$0", "lo que redondea a cero no lleva signo");
+  assert.equal(formatBusinessMoney(-0.4, "CLP", "es-CL"), "$0", "lo que redondea a cero no lleva signo");
+  assert.equal(plain(formatMoney(-1500.5, "USD", "es-CL")), "-US$1.500,50");
+  assert.match(plain(formatBusinessMoney(-10.5, "BOB", "es-BO")), /^-Bs 10,50$/);
+  for (const [currency, locale] of [["CLP", "es-CL"], ["BOB", "es-BO"], ["USD", "es-EC"], ["PEN", "es-PE"]]) {
+    assert.doesNotMatch(formatMoney(-1234, currency, locale), /[^\d\s-][\s]*-\d/, `${currency}: el signo no va después del símbolo`);
+    assert.match(formatBusinessMoney(-1234, currency, locale), /^-/, `${currency}: el signo va primero`);
+  }
 }
 
 const historical = adaptDocumentLocalization({});

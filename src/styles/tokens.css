@@ -300,6 +300,10 @@
   --shadow-sm: 0 1px 3px color-mix(in srgb, var(--color-text-strong) 6%, transparent);
   --shadow-md: 0 10px 28px color-mix(in srgb, var(--color-text-strong) 9%, transparent);
   --shadow-lg: 0 20px 48px color-mix(in srgb, var(--color-text-strong) 12%, transparent);
+  /* --shadow-cover-above: no es una sombra visible; es un relleno de un solo color (sin desenfoque) que prolonga hacia
+     arriba el fondo de una barra sticky para cubrir el relleno del contenedor con scroll (el sticky se detiene
+     debajo de ese relleno y el contenido asomaría por el hueco). El contenedor lo recorta en su borde. */
+  --shadow-cover-above: 0 calc(var(--space-4) * -1) 0 var(--color-surface-panel);
 
   /* Shell */
   --shell-sidebar-width: 248px;
@@ -503,6 +507,75 @@
        no se tocan. */
     --color-quote-status-accepted: #45b8a8;
     --color-quote-status-archived: #93a3ac;
+}
+
+/* Variante "grafito" del modo oscuro: negro neutro con acento verde.
+   Se activa con data-palette="graphite" en <html> (junto a data-theme="dark");
+   por sí solo el atributo no hace nada en claro. Lo fijan el script de
+   index.html y useThemePreference.js al elegir "Grafito" en Mi cuenta. Es una variante y no un
+   data-theme nuevo a propósito: los gráficos, usePrefersDarkMode y los
+   ajustes :where(:root[data-theme="dark"]) de cada feature comparan
+   data-theme === "dark", y así la heredan sin tocar ningún componente.
+   Solo redefine lo que cambia; lo demás (familias semánticas, tags, estados)
+   sigue siendo el valor del bloque oscuro de arriba.
+   Paleta pedida: fondo #0a0a0a, tarjeta #111111, elevada #161616, texto
+   blanco, acento #34d399 (hover #2b9970). Ajustes respecto a lo pedido:
+     - Borde #292929 mide 1.30:1 contra la tarjeta y 1.36:1 contra el fondo,
+       por debajo del objetivo de 1.6:1/1.8:1 de test:contrast para distinguir
+       tarjeta de fondo; subtle y default se aclaran (valores abajo). El
+       control (inputs) va a >= 3:1, igual que en el oscuro actual.
+     - Grises de texto secundario (default/muted/faint) elegidos para pasar
+       4.5:1 contra las cinco superficies de uso, incluida la de hover.
+     - La escala brand-* pasa a esmeralda: brand-600/700 siguen siendo el
+       relleno de los botones con texto blanco (>= 4.5:1), y brand-400 es el
+       acento (#34d399). Los gráficos de Chart.js llevan su propia copia JS y
+       no siguen esta variante. */
+:root[data-theme="dark"][data-palette="graphite"] {
+    --color-surface-canvas: #0a0a0a;
+    --color-surface-panel: #111111;
+    /* Cajas interiores de una tarjeta (usan --color-surface-subtle): en
+       grafito van en la superficie elevada, no por debajo de la tarjeta. */
+    --color-surface-subtle: #161616;
+    --color-surface-raised: #161616;
+    --color-surface-hover: #1f1f1f;
+    --color-surface-selected: #12261d;
+
+    --color-text-strong: #ffffff;
+    --color-text-default: #e0e0e0;
+    --color-text-muted: #a3a3a3;
+    --color-text-faint: #a3a3a3;
+
+    --color-border-subtle: #404040;
+    --color-border-default: #4a4a4a;
+    --color-border-control: #7a7a7a;
+
+    --color-brand-50: #ecfdf5;
+    --color-brand-100: #d1fae5;
+    --color-brand-200: #a7f3d0;
+    --color-brand-300: #6ee7b7;
+    --color-brand-400: #34d399;
+    --color-brand-500: #10b981;
+    --color-brand-600: #047857;
+    --color-brand-700: #065f46;
+    --color-brand-800: #064e3b;
+    --color-brand-900: #022c22;
+
+    --color-text-brand: #34d399;
+    --color-text-brand-accent: #34d399;
+    --color-text-brand-hover: #2b9970;
+    --color-surface-brand: #0c1f17;
+    --color-focus: #34d399;
+    --color-text-on-strong: #0a0a0a;
+
+    /* Segundo color de las series (compras/gasto): azul claro, distinto del
+       esmeralda de ventas y ganancia. Lo leen las tarjetas, la línea de
+       Compré, las leyendas y las barras de Compras. */
+    --color-data-expense: #60a5fa;
+    --color-text-expense: #93c5fd;
+
+    --color-data-paid: #6ee7b7;
+    --color-data-cost-materials: #34d399;
+    --color-quote-status-accepted: #34d399;
 }
 
 /* Corrección posterior al paso 2 (encontrada en el paso 4, etapa 5, al

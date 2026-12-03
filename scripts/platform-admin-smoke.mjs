@@ -98,7 +98,10 @@ assert.match(serviceSource, /eliminarEmpresaPermanentePlataforma/);
 assert.match(functionsSource, /requirePlatformSuperadmin\(request, dependencies\)/);
 assert.match(functionsSource, /db\.recursiveDelete\(businessRef\)/);
 assert.match(functionsSource, /customClaims\?\.platformRole === PLATFORM_SUPERADMIN/);
-assert.match(functionsSource, /const PLATFORM_SUPERADMIN = "PLATFORM_SUPERADMIN"/);
+assert.match(
+  await readFile(new URL("../functions/platformAccess.js", import.meta.url), "utf8"),
+  /const PLATFORM_SUPERADMIN = "PLATFORM_SUPERADMIN"/
+);
 assert.doesNotMatch(functionsSource, /Las cuentas PLATFORM_SUPERADMIN/);
 // Guardas de la Function: autosuspension y destino con claim de plataforma.
 assert.match(functionsSource, /if \(uid === actor\.uid\) fail\(HttpsError, "failed-precondition", "No puedes suspender tu propia cuenta\."\)/);
@@ -301,4 +304,184 @@ console.log("OK platform-admin: sin panel Modulos, historial de modulos conserva
   assert.match(errorCss, /margin-bottom: var\(--space-3\)/);
   assert.doesNotMatch(errorCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/);
   console.log("OK platform-admin: el error de aprobar/rechazar verificación se muestra dentro del modal (mensaje de negocio o genérico) y se limpia al cerrar");
+}
+
+// --- Un único requirePlatformSuperadmin (functions/platformAccess.js) ---
+{
+  const {createRequire} = await import("node:module");
+  const {readdir} = await import("node:fs/promises");
+  const requireFromScripts = createRequire(import.meta.url);
+  const {PLATFORM_SUPERADMIN: ROLE, requirePlatformSuperadmin: guard} = requireFromScripts("../functions/platformAccess.js");
+  assert.equal(ROLE, "PLATFORM_SUPERADMIN");
+
+  class FakeHttpsError extends Error {
+    constructor(code, message) { super(message); this.code = code; }
+  }
+  const makeDeps = ({authUser, userDoc = {}, authError = null}) => ({
+    HttpsError: FakeHttpsError,
+    auth: {getUser: async (uid) => { if (authError) throw authError; return {uid, ...authUser}; }},
+    db: {collection: () => ({doc: () => ({get: async () => ({data: () => userDoc})})})},
+  });
+  const codeOf = async (promise) => { try { await promise; } catch (error) { return `${error.code}: ${error.message}`; } return "ok"; };
+  const claim = {customClaims: {platformRole: ROLE}};
+
+  assert.match(await codeOf(guard({}, makeDeps({authUser: claim}))), /^unauthenticated/);
+  assert.match(await codeOf(guard({auth: {}}, makeDeps({authUser: claim}))), /^unauthenticated/);
+  // El claim del token ya no cuenta: manda el de Auth (revocarlo surte efecto al instante).
+  assert.match(
+    await codeOf(guard({auth: {uid: "u1", token: {platformRole: ROLE}}}, makeDeps({authUser: {customClaims: {}}}))),
+    /^permission-denied: Se requiere autoridad de plataforma/
+  );
+  assert.match(await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authUser: {}}))), /^permission-denied/);
+  assert.match(await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authUser: {customClaims: {platformRole: "OWNER"}}}))), /^permission-denied/);
+  assert.match(
+    await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authError: {code: "auth/user-not-found"}}))),
+    /^permission-denied/
+  );
+  // Cuenta suspendida: Auth deshabilitado o estado de plataforma persistido.
+  assert.match(
+    await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authUser: {...claim, disabled: true}}))),
+    /^permission-denied: La cuenta de plataforma esta suspendida/
+  );
+  assert.match(
+    await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authUser: claim, userDoc: {estadoPlataforma: "suspendido"}}))),
+    /^permission-denied: La cuenta de plataforma esta suspendida/
+  );
+  // Un error inesperado de Auth no se convierte en acceso.
+  assert.match(await codeOf(guard({auth: {uid: "u1"}}, makeDeps({authError: {code: "auth/internal-error"}}))), /internal-error|undefined/);
+  const allowed = await guard({auth: {uid: "u1", token: {}}}, makeDeps({authUser: claim}));
+  assert.equal(allowed.uid, "u1");
+
+  // Una sola definición: ninguna Function de plataforma lee el claim del token ni redefine el guardia.
+  const functionFiles = (await readdir(new URL("../functions/", import.meta.url))).filter((name) => name.endsWith(".js"));
+  const definitions = [];
+  for (const name of functionFiles) {
+    const source = await readFile(new URL(`../functions/${name}`, import.meta.url), "utf8");
+    if (/function requirePlatformSuperadmin\b/.test(source)) definitions.push(name);
+    assert.doesNotMatch(source, /token\?\.platformRole/, `${name} no debe leer el claim del token`);
+  }
+  assert.deepEqual(definitions, ["platformAccess.js"]);
+  const verificationSource = await readFile(new URL("../functions/businessVerification.js", import.meta.url), "utf8");
+  assert.match(verificationSource, /require\("\.\/platformAccess"\)/);
+  assert.match(verificationSource, /await requirePlatformSuperadmin\(request, dependencies\)/);
+  assert.match(platformIndexSource, /const businessVerificationDependencies = \{\s*auth: adminAuth,/);
+  assert.match(functionsSource, /require\("\.\/platformAccess"\)/);
+  console.log("OK platform-admin: un único requirePlatformSuperadmin lee authUser.customClaims y rechaza cuentas suspendidas");
+}
+
+// --- Empresas por cuenta, verificaciones pendientes en el Dashboard y motivos de usuario ---
+{
+  assert.match(functionsSource, /const accountUid = request\?\.data\?\.uid\s*\?\s*id\(request\.data\.uid, "La cuenta", HttpsError\)/);
+  assert.match(functionsSource, /where\("uid", "==", uid\)\.where\("rol", "==", "OWNER"\)/);
+  assert.match(functionsSource, /cuenta: \{\s*uid,\s*nombre: personName/);
+  assert.match(functionsSource, /verificacionesPendientesAntiguas: oldestPendingDtos/);
+  assert.match(functionsSource, /PENDING_VERIFICATIONS_PREVIEW = 5/);
+  assert.match(functionsSource, /motivoSuspension: platformUserStatus\(user, authUser\) === SUSPENDED_STATUS/);
+  assert.match(functionsSource, /motivo: text\(snapshot\.data\(\)\?\.motivo, 1000\),\s*creadoPorUid/);
+  assert.match(serviceSource, /\.\.\.\(uid \? \{uid\} : \{\}\)/);
+  assert.match(pagesSource, /<h3 className="platform-pending-subtitle" id="platform-pending-oldest-title">Las más antiguas primero<\/h3>/);
+  assert.match(pagesSource, /state\.data\.verificacionesPendientesAntiguas \|\| \[\]/);
+  assert.match(pagesSource, /to=\{`\/admin\/empresas\/\$\{business\.id\}`\}[\s\S]{0,260}Solicitud \{date\(business\.fechaSolicitud\)\}/);
+  assert.match(pagesSource, />Ver empresas<\/Button>/);
+  assert.match(pagesSource, /navigate\(`\/admin\/empresas\?uid=\$\{encodeURIComponent\(usuario\.uid\)\}`\)/);
+  assert.match(pagesSource, /uid: filters\.uid,/);
+  assert.match(pagesSource, /Empresas de la cuenta/);
+  assert.match(pagesSource, /Ver todas las empresas/);
+  assert.match(pagesSource, /\{label: "Motivo de suspensión", value: usuario\.motivoSuspension\}/);
+  assert.match(pagesSource, /\{event\.motivo && <p>Motivo: \{event\.motivo\}<\/p>\}/);
+  // El conteo actual de la tarjeta y del panel se conserva.
+  assert.match(pagesSource, /\{pendingVerifications === 1 \? "1 verificación pendiente"/);
+  const newCss = (await readFile(new URL("../src/styles/platform.css", import.meta.url), "utf8"))
+    .split("\n").filter((line) => /platform-(account-filter|pending-subtitle|heading-actions)|recent-list--detailed/.test(line)).join("\n");
+  assert.ok(newCss.length > 0);
+  assert.doesNotMatch(newCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "el CSS nuevo usa solo tokens");
+  console.log("OK platform-admin: filtro por cuenta, pendientes antiguas en el Dashboard y motivos de usuario");
+}
+
+// --- Recuperacion de cuenta: functions/platformUsersAdmin.js y la tarjeta de la ficha del usuario ---
+{
+  const {
+    accountRecoveryBlock,
+    previousEmailNotice,
+    profileChanges,
+    recoveryErrorMessage,
+    userEventSummary,
+  } = await import("../src/platform/accountRecovery.mjs");
+  const recoveryFiles = ["../functions/platformUsersAdmin.js", "../src/platform/AccountRecoveryPanel.jsx", "../src/styles/platform.css", "../functions/package.json", "../firestore.rules"];
+  const [recoverySource, panelSource, cssSource, functionsPackage, rulesSource] = await Promise.all(
+    recoveryFiles.map((path) => readFile(new URL(path, import.meta.url), "utf8"))
+  );
+
+  // Backend: tres Functions, todas tras el guardia unico, con motivo, idempotencia y evento.
+  for (const name of ["restablecerContrasenaUsuarioPlataforma", "cambiarCorreoUsuarioPlataforma", "editarUsuarioPlataforma"]) {
+    assert.match(platformIndexSource, new RegExp(`exports\\.${name} = onCall\\([\\s\\S]*?${name}Handler\\(\\s*request,\\s*platformUsersAdminDependencies`));
+    assert.match(serviceSource, new RegExp(`call\\("${name}"`));
+  }
+  assert.match(platformIndexSource, /const platformUsersAdminDependencies = \{\s*\.\.\.platformAdminDependencies,[\s\S]*?sendEmail: sendEmailWithResend,[\s\S]*?\};/);
+  assert.match(platformIndexSource, /exports\.restablecerContrasenaUsuarioPlataforma = onCall\(\s*\{[^}]*secrets: \[RESEND_API_KEY_SECRET, RESEND_FROM_EMAIL_SECRET\]/);
+  assert.match(platformIndexSource, /exports\.cambiarCorreoUsuarioPlataforma = onCall\(\s*\{[^}]*secrets: \[RESEND_API_KEY_SECRET, RESEND_FROM_EMAIL_SECRET\]/);
+  assert.match(recoverySource, /require\("\.\/platformAccess"\)/);
+  assert.equal((recoverySource.match(/await requirePlatformSuperadmin\(request, dependencies\)/g) || []).length, 1, "un solo guardia compartido por las tres acciones");
+  assert.equal((recoverySource.match(/await prepareRecovery\(request, dependencies\)/g) || []).length, 3);
+  assert.doesNotMatch(recoverySource, /token\?\.platformRole/);
+  assert.match(recoverySource, /Indica el motivo de la accion/);
+  assert.match(recoverySource, /uid === actor\.uid/);
+  assert.match(recoverySource, /customClaims\?\.platformRole === PLATFORM_SUPERADMIN/);
+  assert.match(recoverySource, /providerId === PASSWORD_PROVIDER/);
+  assert.match(recoverySource, /auth\.getUserByEmail\(newEmail\)/);
+  assert.match(recoverySource, /updateUser\(uid, \{email: newEmail, emailVerified: false\}\)/);
+  assert.match(recoverySource, /auth\.revokeRefreshTokens\(uid\)/);
+  assert.match(recoverySource, /correoAnterior: previousEmail,\s*correoNuevo: newEmail/);
+  assert.match(recoverySource, /Object\.hasOwn\(EDITABLE_PROFILE_FIELDS, key\)/);
+  assert.match(recoverySource, /EDITABLE_PROFILE_FIELDS = \{nombres: 120, apellidos: 160, telefonoPersonal: 40\}/);
+  assert.match(recoverySource, /auth\.generatePasswordResetLink\(email\)/);
+  assert.doesNotMatch(recoverySource, /return \{[^}]*\blink\b/, "el enlace de restablecimiento nunca se devuelve");
+  assert.doesNotMatch(recoverySource, /updateUser\([^)]*password/, "no se fijan contrasenas");
+  assert.match(functionsPackage, /platformAdmin\.js platformUsersAdmin\.js/);
+  assert.match(rulesSource, /match \/platformUserRecoveryRequests\/\{requestId\} \{\s*allow read, create, update, delete: if false;/);
+  assert.match(functionsSource, /esSuperadmin: authUser\.customClaims\?\.platformRole === PLATFORM_SUPERADMIN/);
+  assert.match(functionsSource, /proveedores: \(authUser\.providerData \|\| \[\]\)/);
+
+  // Frontend: tarjeta con confirmacion y motivo, reutilizando estilos y servicio.
+  assert.match(pagesSource, /<AccountRecoveryPanel usuario=\{usuario\} isOwnAccount=\{isOwnAccount\} onCompleted=\{recoveryCompleted\} \/>/);
+  assert.match(panelSource, /<h2>Recuperación de cuenta<\/h2>/);
+  assert.match(panelSource, /<ResponsiveDialog/);
+  assert.match(panelSource, /<label>Motivo<textarea/);
+  assert.match(panelSource, /disabled=\{!canConfirm\}/);
+  assert.match(panelSource, /createPlatformRequestId\(`recovery_\$\{action\}`\)/);
+  assert.match(panelSource, /className="platform-help platform-help--flush"/);
+  assert.match(panelSource, /from "\.\.\/services\/platformAdminService"/);
+  assert.match(pagesSource, /USUARIO_CORREO_CAMBIADO: "Correo cambiado"/);
+  assert.match(pagesSource, /userEventSummary\(event, platformStateLabel\)/);
+  assert.match(pagesSource, /\{event\.motivo && <p>Motivo: \{event\.motivo\}<\/p>\}/);
+  // El aviso al correo anterior fallido es visible y persiste hasta que el superadmin lo cierra.
+  assert.match(pagesSource, /<Notice variant="warning" title=\{recoveryWarning\.title\}[^>]*actions=\{<Button variant="secondary" onClick=\{\(\) => setRecoveryWarning\(null\)\}>Entendido<\/Button>\}>\{recoveryWarning\.text\}<\/Notice>/);
+  assert.match(pagesSource, /const recoveryCompleted = \(\{text, warning\}\) => \{ setNotice\(text\); setRecoveryWarning\(warning\); load\(\); \}/);
+  const recoveryCss = cssSource.split("\n").filter((line) => /platform-recovery-/.test(line)).join("\n");
+  assert.ok(recoveryCss.length > 0);
+  assert.doesNotMatch(recoveryCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "el CSS nuevo usa solo tokens");
+
+  // Reglas de presentacion.
+  const passwordUser = {uid: "u1", esSuperadmin: false, proveedores: ["password"], nombres: "Ana", apellidos: "Soto", telefonoPersonal: "+591 7"};
+  assert.equal(accountRecoveryBlock({usuario: passwordUser}), "");
+  assert.equal(accountRecoveryBlock({usuario: {...passwordUser, proveedores: ["google.com", "password"]}}), "", "Google y contraseña sí se permite");
+  assert.match(accountRecoveryBlock({usuario: passwordUser, isOwnAccount: true}), /propia cuenta/);
+  assert.match(accountRecoveryBlock({usuario: {...passwordUser, esSuperadmin: true}}), /Administrador/);
+  assert.match(accountRecoveryBlock({usuario: {...passwordUser, proveedores: ["google.com"]}}), /solo con Google/);
+  assert.match(accountRecoveryBlock({usuario: {...passwordUser, proveedores: []}}), /solo con Google/);
+  assert.deepEqual(profileChanges(passwordUser, {nombres: " Ana ", apellidos: "Soto", telefonoPersonal: "+591 7"}), {});
+  assert.deepEqual(profileChanges(passwordUser, {nombres: "Ana María", apellidos: "Soto", telefonoPersonal: ""}), {nombres: "Ana María", telefonoPersonal: ""});
+  assert.equal(previousEmailNotice({avisoCorreoAnterior: "enviado"}, "a@b.test"), null);
+  assert.equal(previousEmailNotice({avisoCorreoAnterior: "simulado"}, "a@b.test"), null);
+  assert.match(previousEmailNotice({avisoCorreoAnterior: "fallido"}, "a@b.test").text, /no se pudo enviar el aviso al correo anterior \(a@b\.test\)/);
+  assert.match(previousEmailNotice({avisoCorreoAnterior: "no_configurado"}, "a@b.test").text, /no está configurado/);
+  assert.ok(previousEmailNotice({avisoCorreoAnterior: "no_enviado"}, "a@b.test"), "un estado desconocido también avisa");
+  assert.equal(previousEmailNotice({}, "a@b.test"), null, "sin dato no se inventa un aviso");
+  assert.equal(userEventSummary({tipo: "USUARIO_CORREO_CAMBIADO", correoAnterior: "a@b.test", correoNuevo: "c@d.test"}), "a@b.test → c@d.test");
+  assert.equal(userEventSummary({tipo: "USUARIO_PERFIL_EDITADO", camposModificados: ["nombres", "telefonoPersonal"]}), "Campos: Nombres, Teléfono");
+  assert.equal(userEventSummary({tipo: "USUARIO_SUSPENDIDO", estadoAnterior: "activo", estadoResultante: "suspendido"}, (value) => value.toUpperCase()), "ACTIVO → SUSPENDIDO");
+  assert.equal(recoveryErrorMessage({code: "functions/permission-denied"}, "x"), "No tienes autorización para esta acción.");
+  assert.equal(recoveryErrorMessage({code: "functions/already-exists", message: "Ese correo ya esta en uso por otra cuenta."}, "x"), "Ese correo ya esta en uso por otra cuenta.");
+  assert.equal(recoveryErrorMessage({code: "functions/internal", message: "boom"}, "Fallback"), "Fallback");
+  console.log("OK platform-admin: recuperación de cuenta (backend, tarjeta y aviso al correo anterior)");
 }

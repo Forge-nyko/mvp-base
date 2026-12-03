@@ -29,6 +29,14 @@ assert.equal(getOrderReceptionStatusLabel("recibida_parcial"), "Recepción parci
 assert.equal(getOrderReceptionStatusLabel("recibida_total"), "Recepción completada");
 assert.equal(getSupplierResponseLabel("pendiente"), "Pendiente");
 assert.equal(getSupplierResponseLabel("confirmada_con_observaciones"), "Con observaciones");
+{
+  // El estado real y el comentario del proveedor sobreviven a la lectura (antes el estado se cortaba a 20 caracteres).
+  const observed = adaptStoredReception({respuestaProveedorEstado: "confirmada_con_observaciones", respuestaProveedorComentario: "  Faltan 2 unidades  "});
+  assert.equal(observed.respuestaProveedorEstado, "confirmada_con_observaciones");
+  assert.equal(getSupplierResponseLabel(observed.respuestaProveedorEstado), "Con observaciones");
+  assert.equal(observed.respuestaProveedorComentario, "Faltan 2 unidades");
+  assert.equal(adaptStoredReception({}).respuestaProveedorComentario, "");
+}
 assert.deepEqual(getReceptionConfirmationImpact([
   {tipoItem: "producto", cantidad: 2, costoUnitario: 1000, descuentoPct: 10},
   {tipoItem: "servicio", cantidad: 1, costoUnitario: 500, descuentoPct: 0},

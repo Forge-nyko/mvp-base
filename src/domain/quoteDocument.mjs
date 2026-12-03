@@ -2,6 +2,7 @@ import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { getDefaultFiscalIdentifierLabel } from "./businessCatalog.js";
 import { getCountryFormCopy } from "./countryFormCopy.mjs";
+import { buildNetTotalsRows } from "./documentPrintLayout.mjs";
 import { resolveDocumentCompany } from "./companySnapshot.mjs";
 import {
   adaptStoredQuote,
@@ -19,6 +20,7 @@ import {
   buildQuoteTerms,
 } from "./quoteDocumentLayout.mjs";
 import { formatMoney } from "../utils/formatters.js";
+import { alignNumericHeaders } from "./documentTableAlign.mjs";
 
 // Espejo en RGB de los tokens --color-document-* (tokens.css): jsPDF no lee CSS.
 const NAVY = [18, 55, 101];
@@ -314,9 +316,9 @@ function drawWrappedParagraph(doc, text, y, onNewPage, { bullet = false } = {}) 
 
 function buildTotalsRows(quote) {
   return [
-    ["Subtotal", money(quote.subtotal, quote)],
-    ...(Number(quote.descuentoTotal) > 0 ? [["Descuento", `-${money(quote.descuentoTotal, quote)}`]] : []),
-    ["Neto", money(quote.neto, quote)],
+    // Misma regla que la hoja imprimible: sin descuentos, una sola fila "Subtotal (neto)".
+    ...buildNetTotalsRows({subtotal: quote.subtotal, descuentoTotal: quote.descuentoTotal, neto: quote.neto, discountLabel: "Descuento"})
+      .map((row) => [row.label, row.negative ? `-${money(row.amount, quote)}` : money(row.amount, quote)]),
     [taxLabel(quote), money(quote.iva, quote)],
     ["TOTAL", money(quote.total, quote)],
   ];
@@ -505,6 +507,7 @@ function buildTableDefinition(quote) {
     head: [columns.map((column) => column.header)],
     body: quote.items.map((item, index) => columns.map((column) => valueFor(item, index, column.key))),
     columnStyles,
+    didParseCell: alignNumericHeaders(columns),
   };
 }
 
@@ -546,6 +549,7 @@ export function buildQuotePdfDocument({ quote: rawQuote, companyProfile, logoDat
       textColor: WHITE,
     },
     columnStyles: table.columnStyles,
+    didParseCell: table.didParseCell,
     willDrawPage: (data) => {
       if (data.pageNumber > 1) drawPageHeader();
     },

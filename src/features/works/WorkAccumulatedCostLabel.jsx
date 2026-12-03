@@ -1,9 +1,11 @@
 import React from "react";
+import WorkInfoTip from "./WorkInfoTip.jsx";
 
-// Rótulo único del costo acumulado, con la aclaración visible bajo el título (no como tooltip) para que también se lea
-// en la tarjeta móvil. La Lista y el Tablero muestran los totales guardados en el trabajo (getWorkAccumulatedCost),
-// que no incluyen los materiales de la Venta; la ficha suma además esos materiales (getWorkCostSummary con
-// saleMaterials) y lo dice con `includesSaleMaterials`.
-export default function WorkAccumulatedCostLabel({includesSaleMaterials = false}) {
-  return <span className="works-cost-label">Costo acumulado<small className="works-cost-label__note">{includesSaleMaterials ? "incluye materiales de la Venta" : "sin materiales de la Venta"}</small></span>;
+// Rótulo único del costo acumulado: solo el texto «Costo acumulado» y, en un ⓘ, qué incluye. La Lista, el
+// Tablero y la ficha muestran la misma cifra: suman horas, gastos y materiales del trabajo más los materiales
+// descontados por sus Ventas confirmadas. El ⓘ también abre con toque, así que sirve en la tarjeta móvil.
+const COST_HELP = "Suma las horas, los gastos y los materiales del trabajo, incluidos los materiales descontados por la Venta. La Lista, el Tablero y la ficha del trabajo muestran la misma cifra.";
+
+export default function WorkAccumulatedCostLabel() {
+  return <span className="works-cost-label">Costo acumulado<WorkInfoTip label="Qué incluye el costo acumulado">{COST_HELP}</WorkInfoTip></span>;
 }

@@ -27,6 +27,7 @@
 .inventory-table td small { color: var(--color-text-muted); display: block; margin-top: 2px; }
 .inventory-code { color: var(--color-text-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); white-space: nowrap; }
 .inventory-item-link { background: none; border: 0; color: var(--color-text-strong); cursor: pointer; font: inherit; font-weight: var(--font-weight-bold); padding: 0; text-align: left; }
+.inventory-item-link:hover { color: var(--color-text-brand); text-decoration: underline; }
 .inventory-identity-meta { color: var(--color-text-muted); display: block; font-size: var(--font-size-xs); margin-top: .2rem; }
 .inventory-code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .inventory-stock-cell { align-items: flex-start; display: flex; flex-direction: column; gap: .3rem; }
@@ -77,6 +78,7 @@
 .inventory-sale-price--final { background: #f0fdfa; border-color: #99f6e4; }
 .inventory-manual-price-toggle { align-items: center; color: var(--color-text-default); cursor: pointer; display: inline-flex; font-size: var(--font-size-sm); gap: var(--space-2); justify-self: start; }
 .inventory-manual-price-toggle input { accent-color: var(--color-text-brand); height: 16px; margin: 0; width: 16px; }
+.inventory-manual-price-row { align-items: center; display: flex; gap: var(--space-1); }
 .inventory-tax-exempt-toggle { align-self: center; flex-wrap: wrap; }
 .inventory-textarea { min-height: 62px; resize: vertical; }
 .inventory-field-error { color: var(--color-danger-700); font-size: var(--font-size-xs); }
@@ -84,7 +86,6 @@
 .inventory-field-hint--inline { font-weight: var(--font-weight-regular); }
 /* Código de barras: el botón Escanear a la altura de los demás campos de la fila. */
 .inventory-grid-12 .barcode-input-row > button { min-height: 40px; padding-block: 0; }
-.inventory-stock-helper { color: var(--color-text-muted); font-size: var(--font-size-xs); margin: calc(-1 * var(--space-1)) 0 0; }
 .inventory-catalog-select-field > span:nth-child(2) { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr) auto; }
 .inventory-catalog-select-field > span > select { border-bottom-right-radius: 0; border-top-right-radius: 0; }
 .inventory-catalog-select-field > span > button { background: var(--color-surface-panel); border: 1px solid var(--color-border-control); border-left: 0; border-radius: 0 var(--radius-md) var(--radius-md) 0; color: var(--color-brand-800); cursor: pointer; font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); min-height: 40px; padding: 0 var(--space-3); white-space: nowrap; }
@@ -132,14 +133,27 @@
 .inventory-catalog-message { border-radius: var(--radius-sm); font-size: var(--font-size-xs); margin: 0; padding: .5rem .65rem; }
 .inventory-catalog-message--error { background: var(--color-danger-50); color: #991b1b; }
 .inventory-catalog-message--success { background: var(--color-success-50); color: var(--color-success-700); }
+/* Ficha del ítem: resumen arriba (precio, stock, nivel), secciones con título y, al final, una sola línea con lo que no tiene dato.
+   Mismo patrón que la ficha del cliente (.client-detail__*): sin una tarjeta por campo. */
+.inventory-detail-summary { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: 0 0 var(--space-4); }
+.inventory-detail-summary__tile { background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); display: grid; gap: var(--space-1); min-width: 0; padding: var(--space-3); }
+.inventory-detail-summary__tile dt { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+.inventory-detail-summary__tile dd { align-items: center; color: var(--color-text-strong); display: flex; font-size: var(--font-size-md); font-weight: var(--font-weight-bold); margin: 0; min-height: var(--space-6); overflow-wrap: anywhere; }
+.inventory-detail-summary__tile--price dd { font-size: var(--font-size-lg); }
+.inventory-detail-section { display: grid; gap: var(--space-2); margin-bottom: var(--space-4); }
+.inventory-detail-section h3 { color: var(--color-text-strong); font-size: var(--font-size-sm); margin: 0; }
 .inventory-detail-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
-.inventory-detail-grid > div { background: var(--color-surface-subtle); border-radius: var(--radius-md); padding: var(--space-3); }
-.inventory-detail-grid dt { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
-.inventory-detail-grid dd { color: var(--color-text-strong); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); margin: var(--space-1) 0 0; }
+.inventory-detail-grid > div { display: grid; gap: var(--space-1); min-width: 0; }
+.inventory-detail-grid dt { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
+.inventory-detail-grid dd { color: var(--color-text-default); font-size: var(--font-size-sm); margin: 0; overflow-wrap: anywhere; }
+.inventory-detail-missing { color: var(--color-text-muted); font-size: var(--font-size-xs); margin: 0 0 var(--space-4); overflow-wrap: anywhere; }
+.inventory-detail-missing strong { color: var(--color-text-default); font-weight: var(--font-weight-semibold); }
 .inventory-detail-description { border-top: 1px solid var(--color-border-subtle); margin-top: var(--space-4); padding-top: var(--space-3); }
 .inventory-detail-description p { color: var(--color-text-default); line-height: 1.5; white-space: pre-wrap; }
 .inventory-acquisition-history { border-top: 1px solid var(--color-border-subtle); display: grid; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-3); }
 .inventory-acquisition-history h3, .inventory-acquisition-history p { margin: 0; }
+/* Mismo tamaño y color que los títulos de las demás secciones de la ficha (.inventory-detail-section h3). */
+.inventory-acquisition-history h3 { color: var(--color-text-strong); font-size: var(--font-size-sm); }
 .inventory-acquisition-history > p { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .inventory-acquisition-list { display: grid; gap: var(--space-2); }
 .inventory-acquisition-list article { background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); display: grid; gap: var(--space-2); padding: var(--space-3); }
@@ -223,8 +237,14 @@
 /* Formulario de ítem reorganizado: esenciales arriba, tarjeta de precio,
    "Más detalles" plegable y resumen de precio en el pie del diálogo. */
 .inventory-catalog-link { display: block; margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
-.inventory-type-hint { color: var(--color-text-muted); font-size: var(--font-size-xs); margin: calc(-1 * var(--space-2)) 0 var(--space-3); }
-.inventory-code-help { color: var(--color-text-muted); font-size: var(--font-size-xs); margin: 0; }
+/* Ayudas en icono "i" (ReportsInfoTip): el selector de tipo lleva el icono a su lado. */
+.inventory-type-row { align-items: center; display: flex; gap: var(--space-2); padding-bottom: var(--space-3); }
+.inventory-type-row > .inventory-type-selector { flex: 1 1 auto; min-width: 0; padding-bottom: 0; }
+/* Existencias: el icono va en la fila del título (a la derecha); sin :has queda en su propia fila. */
+.inventory-form-section:has(> .inventory-section-tip) { grid-template-columns: minmax(0, 1fr) auto; }
+.inventory-form-section:has(> .inventory-section-tip) > * { grid-column: 1 / -1; }
+.inventory-form-section:has(> .inventory-section-tip) > h3 { align-self: center; grid-column: 1; grid-row: 1; }
+.inventory-form-section > .inventory-section-tip { grid-column: 2; grid-row: 1; }
 .inventory-code-readout { align-items: baseline; display: flex; gap: var(--space-2); margin: 0; }
 .inventory-code-readout dt { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold); }
 .inventory-code-readout dd { color: var(--color-text-strong); font-size: var(--font-size-sm); margin: 0; }

@@ -748,26 +748,20 @@ async function duplicateQuoteAsDraftHandler({
       );
     }
     const clienteId = validateClienteId(getStoredClienteId(source), HttpsError);
-    const trabajoId = validateTrabajoId(source.trabajoId, HttpsError);
+    // Una copia es un documento nuevo: no hereda el trabajo (ni venta, aceptación o emisión) de la original.
     const clientRef = businessRef.collection("clientes").doc(clienteId);
     const companyProfileRef = businessRef.collection("empresa").doc("perfil");
-    const workRef = trabajoId
-      ? businessRef.collection("trabajos").doc(trabajoId)
-      : null;
-    const snapshots = await Promise.all([
-      transaction.get(clientRef),
-      transaction.get(counterRef),
-      transaction.get(businessRef),
-      transaction.get(companyProfileRef),
-      ...(workRef ? [transaction.get(workRef)] : []),
-    ]);
     const [
       clientSnapshot,
       counterSnapshot,
       businessSnapshot,
       companyProfileSnapshot,
-      workSnapshot,
-    ] = snapshots;
+    ] = await Promise.all([
+      transaction.get(clientRef),
+      transaction.get(counterRef),
+      transaction.get(businessRef),
+      transaction.get(companyProfileRef),
+    ]);
     const clientFields = registeredClientQuoteFields(
       clientSnapshot,
       {
@@ -798,12 +792,8 @@ async function duplicateQuoteAsDraftHandler({
     const numero = formatCommercialQuoteNumber(dateParts.year, nextNumber);
     const timestamp = FieldValue.serverTimestamp();
     const originNumber = safeText(source.numero || source.numeroCotizacion, 120);
-    const workFields = workRef
-      ? linkedWorkFields(workSnapshot, businessId, HttpsError)
-      : {};
     const storedQuote = {
       ...quote,
-      ...workFields,
       negocioId: businessId,
       creadoPorUid: uid,
       numero,
@@ -829,31 +819,11 @@ async function duplicateQuoteAsDraftHandler({
       cotizacionOrigenId: sourceId,
       cotizacionOrigenNumero: originNumber,
       creadoEn: timestamp,
-      ...(trabajoId ? {trabajoId} : {}),
     });
-    if (workRef) {
-      const work = workSnapshot.data() || {};
-      writeCommercialLink(transaction, workRef, {
-        actorUid: uid,
-        businessId,
-        currentCount: work.cotizacionesVinculadas,
-        documentId: quoteRef.id,
-        documentNumber: numero,
-        documentStatus: "borrador",
-        documentType: "cotizacion",
-        extra: {
-          cotizacionOrigenId: sourceId,
-          cotizacionOrigenNumero: originNumber,
-        },
-        timestamp,
-        total: quote.total,
-      });
-    }
     return {
       quote: {
         id: quoteRef.id,
         ...quote,
-        ...workFields,
         numero,
         cotizacionOrigenId: sourceId,
         cotizacionOrigenNumero: originNumber,

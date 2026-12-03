@@ -11,7 +11,8 @@ import VeterinaryPatientDirectory from "./VeterinaryPatientDirectory";
 import "../veterinary-lists.css";
 
 export default function VeterinaryPatientList({
-  businessId, patients, getTutor, onRegister, onOpenPatient, loadPhoto, search, onSearchChange, countryCode = "CL", fiscalSearch,
+  businessId, patients, getTutor, onRegister, onOpenPatient, loadPhoto, search, onSearchChange,
+  countryCode = "CL", fiscalSearch, matchesTutorSearch,
 }) {
   const query = normalizeVeterinarySearchText(search);
   const chipQuery = normalizeVeterinaryMicrochip(search);
@@ -27,6 +28,7 @@ export default function VeterinaryPatientList({
           .some((value) => normalizeVeterinarySearchText(value).includes(query)) ||
         (chipQuery && normalizeVeterinaryMicrochip(patient.microchip).includes(chipQuery)) ||
         matchingTutors.has(patient.tutorClienteId) ||
+        matchesTutorSearch?.(tutor, search) ||
         (fiscalKey && getVeterinaryFiscalSearchKey(countryCode, tutorIdentification) === fiscalKey);
     })
     .sort((left, right) => String(left.nombre ?? "").localeCompare(String(right.nombre ?? ""), "es-CL"));

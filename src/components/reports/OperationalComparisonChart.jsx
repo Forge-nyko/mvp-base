@@ -10,6 +10,7 @@ import {
 import {Bar} from "react-chartjs-2";
 import {formatCompactMoney, formatDate, formatMoney} from "../../utils/formatters";
 import usePrefersDarkMode from "../../hooks/usePrefersDarkMode";
+import useCssTokenColors, {isGraphitePalette} from "../../hooks/useCssTokenColors";
 import useBusinessFormat from "../../hooks/useBusinessFormat";
 
 ChartJS.register(BarElement, CategoryScale, Legend, LinearScale, Tooltip);
@@ -25,6 +26,11 @@ const CHROME_COLORS = {
   light: { legendText: "#475569", tickText: "#64748b", grid: "#e2e8f0" },
   dark: { legendText: "#8ba3b0", tickText: "#8ba3b0", grid: "#2c4f64" },
 };
+
+// Grafito (data-palette="graphite") no usa los pares fijos de arriba: lee estos
+// tokens, los mismos que las tarjetas y el gráfico de línea (ventas con el verde
+// de marca, compras con el segundo color de gasto, texto y grilla del tema).
+const GRAPHITE_TOKENS = ["--color-text-brand-accent", "--color-data-expense", "--color-text-muted", "--color-border-subtle"];
 
 function formatLabel(key) {
   if (/^\d{4}-\d{2}$/.test(key)) {
@@ -58,8 +64,14 @@ export default function OperationalComparisonChart({currency = "CLP", items, var
   // En Reportes, con pocas columnas la barra puede ser más gruesa para no dejar el lienzo vacío.
   const barThickness = isReport && items.length <= 3 ? 72 : items.length === 1 ? 36 : 24;
   const isDarkMode = usePrefersDarkMode();
-  const dataColors = isDarkMode ? DATA_COLORS.dark : DATA_COLORS.light;
-  const chrome = isDarkMode ? CHROME_COLORS.dark : CHROME_COLORS.light;
+  const tokens = useCssTokenColors(GRAPHITE_TOKENS);
+  const graphite = isDarkMode && isGraphitePalette() && GRAPHITE_TOKENS.every((name) => tokens[name]);
+  const dataColors = graphite
+    ? {sales: tokens["--color-text-brand-accent"], purchases: tokens["--color-data-expense"]}
+    : isDarkMode ? DATA_COLORS.dark : DATA_COLORS.light;
+  const chrome = graphite
+    ? {legendText: tokens["--color-text-muted"], tickText: tokens["--color-text-muted"], grid: tokens["--color-border-subtle"]}
+    : isDarkMode ? CHROME_COLORS.dark : CHROME_COLORS.light;
   if (!items.length) {
     return (
       <div className="financial-chart-empty">

@@ -2,7 +2,7 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {Archive, Clock, Columns3, Info, LayoutList, PackageOpen, Pencil, Plus, Receipt, RefreshCw, Search} from "lucide-react";
 import {useLocation, useNavigate, useSearchParams} from "react-router-dom";
 import AppIcon from "../components/ui/AppIcon";
-import BarcodeInput from "../components/barcode/BarcodeInput";
+import ScanProductButton from "../components/barcode/ScanProductButton";
 import Button from "../components/ui/Button";
 import Notice from "../components/ui/Notice";
 import EmptyStateIllustration from "../components/ui/EmptyStateIllustration";
@@ -23,7 +23,7 @@ import WorkQuickPurchase from "../features/works/WorkQuickPurchase.jsx";
 import useWorkFormSubmit from "../features/works/useWorkFormSubmit.js";
 import WorkQuoteSelector from "../features/works/WorkQuoteSelector.jsx";
 import WorkProjectBoard from "../features/works/WorkProjectBoard.jsx";
-import {WORK_CLOSED_BALANCE_LIMIT, hasWorkInventoryMaterials, WORK_EXPENSE_CATEGORIES, WORK_PRIORITIES, WORK_STATUSES, buildQuickWorkCreationPayload, buildWorkDailyCostSummary, canManageWorks, canOperateWorkTask, canViewWorkProfitability, filterWorkCostsByTaskScope, getClosedWorks, getDefaultBoardWorkId, getEligibleWorkQuoteOptions, getInventoryCurrentCost, getWorkAccumulatedCost, getWorkClosedResultKind, getWorkExpenseDocumentLabel, getWorkCostSummary, getWorkDraftErrors, getWorkHistoricalPersonIdentity, getWorkMemberIdentity, getWorkMemberOptionLabel, getWorkOperationalIndicators, getWorkPersonShort, getWorkPriorityLabel, getWorkSaleMaterials, getWorkStatusLabel, getWorkTaskProgress, humanizeWorkEvent, isWorkClosed, isWorkOperationalReadOnly, matchesWorkFilters, resolveWorkMaterialScan, WORK_COST_SCOPE_ORPHAN} from "../domain/workModel.mjs";
+import {WORK_CLOSED_BALANCE_LIMIT, hasWorkInventoryMaterials, WORK_EXPENSE_CATEGORIES, WORK_PRIORITIES, WORK_STATUSES, buildQuickWorkCreationPayload, buildWorkDailyCostSummary, canManageWorks, canOperateWorkTask, canViewWorkProfitability, filterWorkCostsByTaskScope, getClosedWorks, getDefaultBoardWorkId, getEligibleWorkQuoteOptions, getInventoryCurrentCost, getWorkAccumulatedCost, getWorkClosedResultKind, getWorkExpenseDocumentLabel, getWorkCostSummary, getWorkDraftErrors, getWorkHistoricalPersonIdentity, getWorkMemberIdentity, getWorkMemberOptionLabel, getWorkOperationalIndicators, getWorkPersonShort, getWorkPriorityLabel, getWorkSaleMaterials, getWorkSaleMaterialsByWork, getWorkStatusLabel, getWorkTaskProgress, humanizeWorkEvent, isWorkClosed, isWorkOperationalReadOnly, matchesWorkFilters, resolveWorkMaterialScan, WORK_COST_SCOPE_ORPHAN} from "../domain/workModel.mjs";
 import {canManageSales} from "../domain/saleModel.mjs";
 import {listarMiembrosNegocio} from "../services/businessMemberService.js";
 import {listarClientes} from "../services/clientService.js";
@@ -31,12 +31,26 @@ import {getInventoryItems} from "../services/inventoryService.js";
 import {getQuotes} from "../services/quoteService.js";
 import {listarVentas} from "../services/saleService.js";
 import {actualizarSubtareaTrabajo, actualizarTrabajo, agregarNotaTrabajo, agregarSubtareaTrabajo, agregarTareaTrabajo, anularAdicionalTrabajo, anularDocumentacionTareaTrabajo, anularGastoTrabajo, anularHorasHombreTrabajo, asignarTareaTrabajo, cambiarEstadoTareaTrabajo, cambiarEstadoTrabajo, cargarFichaTrabajo, crearAdicionalTrabajo, createWorkCostRequestId, createWorkRequestId, createWorkTaskRequestId, crearTrabajo, documentarTareaTrabajo, eliminarSubtareaTrabajo, eliminarTareaTrabajo, listarTrabajos, obtenerBalanceTrabajo, obtenerEnlaceEvidenciaGastoTrabajo, registrarDevolucionMaterialTrabajo, registrarGastoTrabajo, registrarHorasHombreTrabajo, registrarSalidaMaterialTrabajo, subirEvidenciaGastoTrabajo} from "../services/workService.js";
+import {describeQuantity} from "../domain/quantityText.mjs";
 import {formatMoney} from "../utils/formatters.js";
 import "../features/works/works.css";
 import useBusinessFormat from "../hooks/useBusinessFormat";
 
+// Ayudas ⓘ del formulario de trabajo. Cada una describe lo que la pantalla hace de verdad: la prioridad es una etiqueta y un
+// filtro (no ordena la lista ni el tablero) y las fechas no generan alertas de atraso.
+const WORK_FORM_HELP = Object.freeze({
+  cotizacion: "Al vincularla, el trabajo toma el cliente, los materiales descontados y los ingresos de la venta para calcular el balance. Una vez guardado el trabajo con cotización, no se puede cambiar.",
+  cliente: "A quién se le hace el trabajo. Si hay cotización, viene de ella.",
+  responsable: "Quien responde por el trabajo.",
+  equipo: "Quienes participan además del responsable.",
+  prioridad: "Marca qué tan importante es el trabajo. Se muestra como etiqueta si no es Normal y permite filtrar la lista.",
+  fechas: "Fechas estimadas, opcionales. Se ven en la ficha y, al cerrar el trabajo, se compara el plazo planificado con la duración real.",
+});
+
 const EMPTY_WORK = Object.freeze({titulo: "", descripcion: "", clienteId: "", cotizacionId: "", responsableUid: "", participanteUids: [], estado: "pendiente", prioridad: "normal", fechaInicio: "", fechaPrevista: ""});
 const NEW_CLIENT_VALUE = "__new_client__";
+// Tipo de gasto con el que abre (y se reinicia) el formulario «Nuevo gasto». Operativo es directo y siempre suma al costo; Material sin documento no suma cuando el trabajo ya tiene materiales de inventario.
+const DEFAULT_EXPENSE_CATEGORY = "OPERATIVO";
 const EMPTY_FILE = Object.freeze({tareas: [], notas: [], historial: [], vinculos: [], cotizaciones: [], ventas: [], gastos: [], horasHombre: [], materiales: [], adicionales: []});
 const WORK_DETAIL_TABS = Object.freeze([
   {id: "datos", label: "Datos"},
@@ -114,7 +128,6 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   const [cancelWork, setCancelWork] = useState(null);
   const [pendingState, setPendingState] = useState(null);
   const [waitReason, setWaitReason] = useState("");
-  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
   const [detailTab, setDetailTab] = useState("datos");
 
   const load = useCallback(async () => {
@@ -178,7 +191,6 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     navigate({pathname: "/trabajos", search: location.search}, {replace: true, state: {}});
     if (requestedWork) {
       setSelectedWork(requestedWork);
-      setNoteText("");
       setDetailTab("datos");
       loadDetail(requestedWork.id);
     }
@@ -191,7 +203,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     if (view === "board" && !loading && !loadError && boardWorkId) loadBoardDetail(boardWorkId);
   }, [boardWorkId, loadBoardDetail, loadError, loading, view]);
 
-  const openDetail = (work, tab = "datos") => { setSelectedWork(work); setNoteText(""); setDetailTab(tab); loadDetail(work.id); };
+  const openDetail = (work, tab = "datos") => { setSelectedWork(work); setDetailTab(tab); loadDetail(work.id); };
   const refreshWork = async (workId) => {
     const [list, inventoryList] = await Promise.all([listarTrabajos(businessId, {role, currentUserUid}), getInventoryItems(businessId)]); setWorks(list); setInventoryProducts(inventoryList.filter((item) => item.estado === "activo" && item.tipoItem === "producto")); setCatalogItems(inventoryList.filter((item) => item.estado === "activo"));
     const current = list.find((work) => work.id === workId);
@@ -232,6 +244,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     const selectedSale = sales.find((sale) => sale.id === selectedQuote?.ventaId);
     return selectedQuote ? [{quote: selectedQuote, sale: selectedSale}, ...eligible] : eligible;
   }, [draft.cotizacionId, editingWork?.id, quotes, sales]);
+  const linkedQuoteNumber = quotes.find((quote) => quote.id === draft.cotizacionId)?.numero || "asociada";
   const commercialLinkLocked = Boolean(editingWork && (editingWork.cotizacionId || editingWork.cotizacionesVinculadas || editingWork.ventasVinculadas));
   const teamCandidates = members.filter((member) => member.uid !== draft.responsableUid);
   const updateDraft = (field, value) => { setDraft((current) => ({...current, [field]: value})); setFieldErrors((current) => ({...current, [field]: ""})); };
@@ -246,10 +259,9 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
     setDraft(buildQuickWorkCreationPayload({...EMPTY_WORK, responsableUid: currentMember?.uid || ""}));
     setFieldErrors({});
     createRequestRef.current = createWorkRequestId();
-    setMoreDetailsOpen(false);
     setFormOpen(true);
   };
-  const openEdit = (work) => { if (isWorkOperationalReadOnly(work)) return; setSelectedWork(null); setEditingWork(work); setDraft({titulo: work.titulo, descripcion: work.descripcion, clienteId: work.clienteId, cotizacionId: work.cotizacionId, responsableUid: work.responsableUid, participanteUids: work.participanteUids, estado: work.estado, prioridad: work.prioridad, fechaInicio: work.fechaInicio, fechaPrevista: work.fechaPrevista}); setFieldErrors({}); setMoreDetailsOpen(false); setFormOpen(true); };
+  const openEdit = (work) => { if (isWorkOperationalReadOnly(work)) return; setSelectedWork(null); setEditingWork(work); setDraft({titulo: work.titulo, descripcion: work.descripcion, clienteId: work.clienteId, cotizacionId: work.cotizacionId, responsableUid: work.responsableUid, participanteUids: work.participanteUids, estado: work.estado, prioridad: work.prioridad, fechaInicio: work.fechaInicio, fechaPrevista: work.fechaPrevista}); setFieldErrors({}); setFormOpen(true); };
   const selectQuote = (cotizacionId) => {
     const option = quoteOptions.find(({quote}) => quote.id === cotizacionId);
     setDraft((current) => ({...current, cotizacionId, clienteId: option?.quote.clienteId || ""}));
@@ -265,7 +277,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   };
 
   const save = async (event) => {
-    event.preventDefault(); const payload = editingWork ? draft : buildQuickWorkCreationPayload(draft); const errors = getWorkDraftErrors(payload); setFieldErrors(errors); if (errors.descripcion) setMoreDetailsOpen(true); if (Object.keys(errors).length) return;
+    event.preventDefault(); const payload = editingWork ? draft : buildQuickWorkCreationPayload(draft); const errors = getWorkDraftErrors(payload); setFieldErrors(errors); if (Object.keys(errors).length) return;
     setSaving(true); setError("");
     try {
       let workId = editingWork?.id;
@@ -294,10 +306,14 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   const saleMaterials = useMemo(() => getWorkSaleMaterials(detail.ventas), [detail.ventas]);
   const projectCost = useMemo(() => getWorkCostSummary({expenses: detail.gastos, labor: detail.horasHombre, materials: detail.materiales, saleMaterials}), [detail.gastos, detail.horasHombre, detail.materiales, saleMaterials]);
   const dailyCosts = useMemo(() => buildWorkDailyCostSummary({expenses: detail.gastos, labor: detail.horasHombre, materials: detail.materiales, saleMaterials, events: detail.historial}), [detail.gastos, detail.historial, detail.horasHombre, detail.materiales, saleMaterials]);
+  // Materiales de venta de cada trabajo para el costo de la Lista, con las ventas que `load` ya trajo (sin lecturas extra).
+  const saleMaterialsByWork = useMemo(() => getWorkSaleMaterialsByWork(sales), [sales]);
   const boardWork = works.find((work) => work.id === boardWorkId) || null;
   const boardReadOnly = isWorkOperationalReadOnly(boardWork);
   const boardCurrency = boardWork?.moneda || currencyCode || "CLP";
   const boardSaleMaterials = useMemo(() => getWorkSaleMaterials(boardDetail.ventas), [boardDetail.ventas]);
+  // Costo acumulado del Tablero: misma regla que la ficha (incluye los materiales de las ventas confirmadas), calculada con el detalle del tablero.
+  const boardCost = useMemo(() => getWorkCostSummary({expenses: boardDetail.gastos, labor: boardDetail.horasHombre, materials: boardDetail.materiales, saleMaterials: boardSaleMaterials}), [boardDetail.gastos, boardDetail.horasHombre, boardDetail.materiales, boardSaleMaterials]);
   // Mismas Functions y mismos requestId que usaba la sección de tareas de la ficha.
   const boardActions = {
     createTask: (task, {requestId, onError} = {}) => runBoardAction("task-new", () => agregarTareaTrabajo(businessId, boardWorkId, task, requestId || createWorkTaskRequestId("task-create")), {onError}),
@@ -317,8 +333,8 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
   // Formularios de costos de siempre, acotados a una tarea ("" = General), uno por pestaña
   // del diálogo de costos: Gastos, Horas hombre y Materiales.
   const renderBoardCosts = (scope, section) => section === "materiales"
-    ? <MaterialsSection key={`materials-${boardWorkId}-${scope}`} businessId={businessId} canManage={canManage} countryCode={countryCode} currency={boardCurrency} currentUserUid={currentUserUid} loading={boardLoading} movements={boardDetail.materiales} processing={processing} products={inventoryProducts} readOnly={boardReadOnly} role={role} runAction={runBoardAction} saleMaterials={boardSaleMaterials} taskId={scope} tasks={boardDetail.tareas} workId={boardWorkId} />
-    : <FinancialSection key={`costs-${section}-${boardWorkId}-${scope}`} businessId={businessId} canManage={canManage} currency={boardCurrency} currentUserUid={currentUserUid} expenses={boardDetail.gastos} labor={boardDetail.horasHombre} loading={boardLoading} materials={boardDetail.materiales} members={members} part={section === "horas" ? "labor" : "expenses"} processing={processing} readOnly={boardReadOnly} role={role} runAction={runBoardAction} saleMaterials={boardSaleMaterials} taskId={scope} tasks={boardDetail.tareas} workId={boardWorkId} />;
+    ? <MaterialsSection key={`materials-${boardWorkId}-${scope}`} businessId={businessId} canManage={canManage} countryCode={countryCode} currency={boardCurrency} currentUserUid={currentUserUid} loading={boardLoading} movements={boardDetail.materiales} processing={processing} products={inventoryProducts} readOnly={boardReadOnly} role={role} runAction={runBoardAction} saleMaterials={boardSaleMaterials} showAmounts={canSeeProfitability} taskId={scope} tasks={boardDetail.tareas} workId={boardWorkId} />
+    : <FinancialSection key={`costs-${section}-${boardWorkId}-${scope}`} businessId={businessId} canManage={canManage} currency={boardCurrency} currentUserUid={currentUserUid} expenses={boardDetail.gastos} labor={boardDetail.horasHombre} loading={boardLoading} materials={boardDetail.materiales} members={members} part={section === "horas" ? "labor" : "expenses"} processing={processing} readOnly={boardReadOnly} role={role} runAction={runBoardAction} saleMaterials={boardSaleMaterials} showAmounts={canSeeProfitability} taskId={scope} tasks={boardDetail.tareas} workId={boardWorkId} />;
   const requestStateChange = (next) => {
     if (next === selectedWork?.estado) return;
     if (next === "cancelado") { setCancelWork(selectedWork); return; }
@@ -336,7 +352,7 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
       {loadError ? <LoadFailure message={loadError} onRetry={load} /> : <>
       <div className="works-toolbar"><div className="works-view-switch" role="group" aria-label="Vista"><button type="button" className={view === "list" ? "is-active" : ""} onClick={() => setView("list")}><AppIcon icon={LayoutList} size={17} />Lista</button><button type="button" className={view === "board" ? "is-active" : ""} onClick={() => setView("board")}><AppIcon icon={Columns3} size={17} />Tablero</button><button type="button" className={view === "closed" ? "is-active" : ""} onClick={() => setView("closed")}><AppIcon icon={Archive} size={17} />Cerrados</button></div>{view === "list" && <span>{visibleWorks.length} trabajo{visibleWorks.length === 1 ? "" : "s"}</span>}</div>
       {view === "list" && <div className="erp-filters works-filters"><label className="erp-field works-search"><span className="erp-field__label">Buscar por número, título o cliente</span><span className="works-search-control"><AppIcon icon={Search} size={18} /><input className="erp-control" value={filters.query} onChange={(event) => setFilters((current) => ({...current, query: event.target.value}))} /></span></label><Filter label="Estado" value={filters.estado} onChange={(value) => setFilters((current) => ({...current, estado: value}))}><option value="activos">Activos</option><option value="todos">Todos, incluidos cerrados</option>{WORK_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Filter><Filter label="Prioridad" value={filters.prioridad} onChange={(value) => setFilters((current) => ({...current, prioridad: value}))}><option value="todas">Todas</option>{WORK_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</Filter><Filter label="Responsable principal" value={filters.responsableUid} onChange={(value) => setFilters((current) => ({...current, responsableUid: value}))}><option value="todos">Todos</option>{members.map((member) => <option key={member.uid} value={member.uid}>{getWorkMemberIdentity(member)}</option>)}</Filter></div>}
-      {loading ? (view === "board" ? <LoadingState variant="section" label="Cargando trabajos..." /> : <SkeletonRegion label="Cargando trabajos..."><SkeletonTable className="erp-desktop-only" columns={canManage ? 8 : 7} twoLine /><SkeletonCards className="erp-card-list erp-mobile-only" /></SkeletonRegion>) : view === "board" ? (works.length ? <WorkProjectBoard actions={boardActions} canManage={canManage} canOperate={(task) => canOperateWorkTask(task, {canManage, role, currentUserUid})} costs={{expenses: boardDetail.gastos, labor: boardDetail.horasHombre, materials: boardDetail.materiales, additionals: boardDetail.adicionales}} currency={boardCurrency} currentUserUid={currentUserUid} detail={boardDetail} error={boardError} loading={boardLoading} members={members} onOpenFicha={() => boardWork && openDetail(boardWork)} onRetry={() => loadBoardDetail(boardWorkId)} onSelectWork={selectBoardWork} processing={processing} projectCost={getWorkAccumulatedCost(boardWork || {})} renderCosts={renderBoardCosts} terminal={boardReadOnly} work={boardWork} workId={boardWorkId} works={works} /> : <WorksEmptyState hasAnyWork={false} canManage={canManage} onCreate={openNew} />) : view === "closed" ? <WorkClosedProjects balances={closedBalances} balancesError={closedBalancesError} balancesLoading={closedBalancesLoading} canViewProfitability={canSeeProfitability} onOpenWork={(work) => openDetail(work, canSeeProfitability ? "balance" : "datos")} onRetryBalances={() => loadClosedBalances(closedBalanceIds.filter((id) => !closedBalances[id]))} works={works} /> : <WorkList works={visibleWorks} hasAnyWork={works.length > 0} hiddenClosedCount={hiddenClosedCount} filtersActive={filters.query.trim() !== "" || filters.estado !== "activos" || filters.prioridad !== "todas" || filters.responsableUid !== "todos"} canManage={canManage} members={members} onCreate={openNew} onEdit={openEdit} onOpen={openDetail} />}
+      {loading ? (view === "board" ? <LoadingState variant="section" label="Cargando trabajos..." /> : <SkeletonRegion label="Cargando trabajos..."><SkeletonTable className="erp-desktop-only" columns={canManage ? 8 : 7} twoLine /><SkeletonCards className="erp-card-list erp-mobile-only" /></SkeletonRegion>) : view === "board" ? (works.length ? <WorkProjectBoard actions={boardActions} canManage={canManage} canOperate={(task) => canOperateWorkTask(task, {canManage, role, currentUserUid})} costs={{expenses: boardDetail.gastos, labor: boardDetail.horasHombre, materials: boardDetail.materiales, additionals: boardDetail.adicionales}} currency={boardCurrency} currentUserUid={currentUserUid} detail={boardDetail} error={boardError} loading={boardLoading} members={members} onOpenFicha={() => boardWork && openDetail(boardWork)} onRetry={() => loadBoardDetail(boardWorkId)} onSelectWork={selectBoardWork} processing={processing} projectCost={boardCost.total} renderCosts={renderBoardCosts} showAmounts={canSeeProfitability} terminal={boardReadOnly} work={boardWork} workId={boardWorkId} works={works} /> : <WorksEmptyState hasAnyWork={false} canManage={canManage} onCreate={openNew} />) : view === "closed" ? <WorkClosedProjects balances={closedBalances} balancesError={closedBalancesError} balancesLoading={closedBalancesLoading} canViewProfitability={canSeeProfitability} onOpenWork={(work) => openDetail(work, canSeeProfitability ? "balance" : "datos")} onRetryBalances={() => loadClosedBalances(closedBalanceIds.filter((id) => !closedBalances[id]))} works={works} /> : <WorkList works={visibleWorks} hasAnyWork={works.length > 0} hiddenClosedCount={hiddenClosedCount} filtersActive={filters.query.trim() !== "" || filters.estado !== "activos" || filters.prioridad !== "todas" || filters.responsableUid !== "todos"} canManage={canManage} members={members} onCreate={openNew} onEdit={openEdit} onOpen={openDetail} saleMaterialsByWork={saleMaterialsByWork} />}
       </>}
     </section>
 
@@ -345,26 +361,20 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
         <FormSection title="Información">
           <div className="works-form-grid">
             <Field className="works-field--wide" label="Nombre" required error={fieldErrors.titulo}><input autoFocus className="erp-control" maxLength="180" placeholder="Escribe un nombre breve para identificar el trabajo" value={draft.titulo} onChange={(event) => updateDraft("titulo", event.target.value)} /></Field>
-            <Field className="works-field--wide" label="Cotización asociada" error={fieldErrors.cotizacionId}><WorkQuoteSelector currencyCode={currencyCode} disabled={commercialLinkLocked} loading={loading} onChange={selectQuote} options={quoteOptions} value={draft.cotizacionId} /></Field>
-            <Field className="works-field--wide" label="Cliente"><select className="erp-control" disabled={Boolean(draft.cotizacionId)} value={draft.clienteId} onChange={selectClient}><option value="">Sin cliente</option>{clients.map((client) => <option key={client.clienteId} value={client.clienteId}>{client.nombreRazonSocial} · {client.rut}</option>)}{!draft.cotizacionId && <option value={NEW_CLIENT_VALUE}>+ Nuevo cliente</option>}</select></Field>
+            <Field className="works-field--wide" label="Cotización asociada" labelId="work-field-cotizacion" tip={WORK_FORM_HELP.cotizacion} error={fieldErrors.cotizacionId}><WorkQuoteSelector currencyCode={currencyCode} disabled={commercialLinkLocked} loading={loading} onChange={selectQuote} options={quoteOptions} value={draft.cotizacionId} /></Field>
+            <Field className="works-field--wide" label="Cliente" labelId="work-field-cliente" tip={WORK_FORM_HELP.cliente}><select className={`erp-control${draft.cotizacionId ? " works-control--locked" : ""}`} aria-labelledby="work-field-cliente" disabled={Boolean(draft.cotizacionId)} value={draft.clienteId} onChange={selectClient} aria-describedby={draft.cotizacionId ? "work-client-locked-note" : undefined}><option value="">Sin cliente</option>{clients.map((client) => <option key={client.clienteId} value={client.clienteId}>{client.nombreRazonSocial} · {client.rut}</option>)}{!draft.cotizacionId && <option value={NEW_CLIENT_VALUE}>+ Nuevo cliente</option>}</select>{draft.cotizacionId && <small id="work-client-locked-note" className="works-form-help">Viene de la cotización {linkedQuoteNumber}{commercialLinkLocked ? " y no se puede cambiar una vez creado el trabajo." : ". Para cambiarlo, cambia o quita la cotización."}</small>}</Field>
+            <Field className="works-field--wide" label="Descripción" error={fieldErrors.descripcion}><textarea className="erp-control" rows="2" maxLength="5000" placeholder="Describe el requerimiento o lo informado por el cliente" value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} /></Field>
           </div>
         </FormSection>
         <FormSection title="Planificación">
-          <p className="works-form-help">Responsable: quien responde por el trabajo. Equipo: quienes participan.</p>
           <div className="works-form-grid">
-            <Field label="Responsable"><select className="erp-control" value={draft.responsableUid} onChange={selectPrincipal}><option value="">Sin responsable</option>{members.map((member) => <option key={member.uid} value={member.uid}>{editingWork ? getWorkMemberIdentity(member) : getWorkMemberOptionLabel(member, currentUserUid)}</option>)}</select></Field>
-            <Field label="Prioridad" required error={fieldErrors.prioridad}><select className="erp-control" value={draft.prioridad} onChange={(event) => updateDraft("prioridad", event.target.value)}>{WORK_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
-            <fieldset className="works-participants works-field--wide"><legend>Equipo</legend>{teamCandidates.length ? <div>{teamCandidates.map((member) => <label key={member.uid} className="ui-checkbox"><input className="ui-checkbox__input" type="checkbox" checked={draft.participanteUids.includes(member.uid)} onChange={(event) => updateDraft("participanteUids", event.target.checked ? [...draft.participanteUids, member.uid] : draft.participanteUids.filter((uid) => uid !== member.uid))} /><span className="ui-checkbox__label">{getWorkMemberIdentity(member)}</span></label>)}</div> : <p className="works-empty-line">No hay otros miembros activos en tu negocio</p>}</fieldset>
-            <Field label="Inicio planificado" error={fieldErrors.fechaInicio}><input className="erp-control" type="date" value={draft.fechaInicio} onChange={(event) => { updateDraft("fechaInicio", event.target.value); setFieldErrors((current) => ({...current, fechaPrevista: ""})); }} /></Field>
-            <Field label="Término planificado" error={fieldErrors.fechaPrevista}><input className="erp-control" type="date" value={draft.fechaPrevista} onChange={(event) => updateDraft("fechaPrevista", event.target.value)} /></Field>
+            <Field label="Responsable" labelId="work-field-responsable" tip={WORK_FORM_HELP.responsable}><select className="erp-control" aria-labelledby="work-field-responsable" value={draft.responsableUid} onChange={selectPrincipal}><option value="">Sin responsable</option>{members.map((member) => <option key={member.uid} value={member.uid}>{editingWork ? getWorkMemberIdentity(member) : getWorkMemberOptionLabel(member, currentUserUid)}</option>)}</select></Field>
+            <Field label="Prioridad" labelId="work-field-prioridad" tip={WORK_FORM_HELP.prioridad} required error={fieldErrors.prioridad}><select className="erp-control" aria-labelledby="work-field-prioridad" value={draft.prioridad} onChange={(event) => updateDraft("prioridad", event.target.value)}>{WORK_PRIORITIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
+            <fieldset className="works-participants works-field--wide"><legend>Equipo<WorkInfoTip label="Qué es Equipo">{WORK_FORM_HELP.equipo}</WorkInfoTip></legend>{teamCandidates.length ? <div>{teamCandidates.map((member) => <label key={member.uid} className="ui-checkbox"><input className="ui-checkbox__input" type="checkbox" checked={draft.participanteUids.includes(member.uid)} onChange={(event) => updateDraft("participanteUids", event.target.checked ? [...draft.participanteUids, member.uid] : draft.participanteUids.filter((uid) => uid !== member.uid))} /><span className="ui-checkbox__label">{getWorkMemberIdentity(member)}</span></label>)}</div> : <p className="works-empty-line">No hay otros miembros activos en tu negocio</p>}</fieldset>
+            <Field label="Inicio planificado" labelId="work-field-inicio" tip={WORK_FORM_HELP.fechas} error={fieldErrors.fechaInicio}><input className="erp-control" aria-labelledby="work-field-inicio" type="date" value={draft.fechaInicio} onChange={(event) => { updateDraft("fechaInicio", event.target.value); setFieldErrors((current) => ({...current, fechaPrevista: ""})); }} /></Field>
+            <Field label="Término planificado" labelId="work-field-termino" tip={WORK_FORM_HELP.fechas} error={fieldErrors.fechaPrevista}><input className="erp-control" aria-labelledby="work-field-termino" type="date" value={draft.fechaPrevista} onChange={(event) => updateDraft("fechaPrevista", event.target.value)} /></Field>
           </div>
         </FormSection>
-        <details className="works-more-details" open={moreDetailsOpen} onToggle={(event) => setMoreDetailsOpen(event.currentTarget.open)}>
-          <summary>Más detalles</summary>
-          <div className="works-form-grid">
-            <Field className="works-field--wide" label="Descripción" error={fieldErrors.descripcion}><textarea className="erp-control" rows="2" maxLength="5000" placeholder="Describe el requerimiento o lo informado por el cliente" value={draft.descripcion} onChange={(event) => updateDraft("descripcion", event.target.value)} /></Field>
-          </div>
-        </details>
       </form>
     </ResponsiveDialog>
 
@@ -391,14 +401,14 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
                 {!operationalReadOnly && <Button type="button" variant="ghost-danger" disabled={Boolean(processing)} onClick={() => setCancelWork(selectedWork)}>Cancelar trabajo</Button>}
               </>}
             </div>
-            <WorkSummary work={selectedWork} cost={projectCost.total} costPending={detailLoading || Boolean(detailError)} breakdown={projectCost} onOpenBalance={canSeeProfitability ? () => setDetailTab("balance") : undefined} members={members} />
+            <WorkSummary work={selectedWork} cost={projectCost.total} costPending={detailLoading || Boolean(detailError)} breakdown={projectCost} onOpenBalance={canSeeProfitability ? () => setDetailTab("balance") : undefined} members={members} showAmounts={canSeeProfitability} />
             {selectedWork.estado === "en_espera" && selectedWork.motivoEspera && <p className="works-wait-reason">En espera: {selectedWork.motivoEspera}</p>}
             {getWorkOperationalIndicators(selectedWork).noRecentActivity && <div className="works-message works-message--warning works-detail-alert"><span>Sin actividad reciente (3 días o más).</span>{canManage && !operationalReadOnly && <Button type="button" variant="secondary" onClick={() => setDetailTab("notas")}>Agregar nota</Button>}</div>}
             {allTasksDone && <div className="works-detail-notice"><span>Todas las tareas están hechas.</span><Button type="button" variant="secondary" disabled={Boolean(processing)} onClick={() => requestStateChange("completado")}>Marcar como completado</Button></div>}
           </div>
 
           {detailError ? <LoadFailure message={detailError} onRetry={() => loadDetail(selectedWork.id)} /> : <div className="works-detail-body">
-          <Tabs className="works-detail-tabs" idPrefix="work-detail" label="Secciones del trabajo" onChange={setDetailTab} tabs={WORK_DETAIL_TABS} value={detailTab} />
+          <Tabs className="works-detail-tabs" idPrefix="work-detail" label="Secciones del trabajo" onChange={setDetailTab} tabs={canSeeProfitability ? WORK_DETAIL_TABS : WORK_DETAIL_TABS.filter((tab) => tab.id !== "balance")} value={detailTab} />
           <TabPanel active={detailTab === "datos"} id="datos" idPrefix="work-detail">
             <section className="works-detail-section works-overview">
               <h3>Datos</h3>
@@ -426,15 +436,16 @@ export default function WorksPage({businessId, countryCode, currencyCode, curren
               processing={processing}
               readOnly={operationalReadOnly}
               role={role}
+              showAmounts={canSeeProfitability}
               tasks={detail.tareas}
             />
           </TabPanel>
 
-          <TabPanel active={detailTab === "balance"} id="balance" idPrefix="work-detail">
-            {canViewWorkProfitability(role) && <WorkBalanceSection balance={detail.balance} loading={detailLoading} />}
+          {canSeeProfitability && <TabPanel active={detailTab === "balance"} id="balance" idPrefix="work-detail">
+            <WorkBalanceSection balance={detail.balance} loading={detailLoading} />
             <DailyCostSummary currency={selectedWork.moneda || currencyCode || "CLP"} loading={detailLoading} rows={dailyCosts} />
             {detail.ventas.some((sale) => sale.estado === "confirmada") && <SaleMaterialsGroup currency={selectedWork.moneda || currencyCode || "CLP"} loading={detailLoading} readOnly={operationalReadOnly} saleMaterials={saleMaterials} />}
-          </TabPanel>
+          </TabPanel>}
 
           <TabPanel active={detailTab === "notas"} id="notas" idPrefix="work-detail">
             <DetailDisclosure key={`notes-${selectedWork.id}`} defaultOpen title="Notas del trabajo" summary={`${detail.notas.length} nota${detail.notas.length === 1 ? "" : "s"}`}>
@@ -475,12 +486,12 @@ function chileToday() {
 // `taskId` (opcional) acota la sección a una tarea ("" = costos generales del proyecto,
 // WORK_COST_SCOPE_ORPHAN = costos de tareas que ya no existen, solo lectura): lista solo
 // esos registros y registra con la tarea ya asociada. Sin `taskId` se comporta como siempre.
-function FinancialSection({businessId, canManage, currency, currentUserUid, expenses, labor, loading, materials = [], members, part, processing, readOnly, role, runAction, saleMaterials = [], taskId, tasks, workId}) {
+function FinancialSection({businessId, canManage, currency, currentUserUid, expenses, labor, loading, materials = [], members, part, processing, readOnly, role, runAction, saleMaterials = [], showAmounts = false, taskId, tasks, workId}) {
   const { locale: businessLocale } = useBusinessFormat();
   const scoped = taskId !== undefined;
   const orphanScope = taskId === WORK_COST_SCOPE_ORPHAN;
   const fixedTaskId = scoped && !orphanScope ? taskId : "";
-  const [expenseDraft, setExpenseDraft] = useState({concepto: "", monto: "", categoria: "MATERIAL", responsableDelGastoUid: "", fecha: chileToday(), observacion: "", tareaId: fixedTaskId});
+  const [expenseDraft, setExpenseDraft] = useState({concepto: "", monto: "", categoria: DEFAULT_EXPENSE_CATEGORY, responsableDelGastoUid: "", fecha: chileToday(), observacion: "", tareaId: fixedTaskId});
   const [laborDraft, setLaborDraft] = useState({tecnicoUid: "", horas: "", costoHora: "", fecha: chileToday(), concepto: "", tareaId: fixedTaskId});
   // Un hook por formulario: requestId estable en los reintentos y el error del backend dentro del diálogo.
   const expenseForm = useWorkFormSubmit({prefix: "expense-create"});
@@ -508,7 +519,7 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
     event.preventDefault();
     const payload = {...expenseDraft, responsableDelGastoUid: canManage ? expenseDraft.responsableDelGastoUid : currentUserUid};
     expenseForm.submit(payload, (requestId, onError) => runAction("expense-new", () => registrarGastoTrabajo(businessId, workId, payload, requestId), {onError})).then((success) => {
-      if (success) setExpenseDraft({concepto: "", monto: "", categoria: "MATERIAL", responsableDelGastoUid: "", fecha: chileToday(), observacion: "", tareaId: fixedTaskId});
+      if (success) setExpenseDraft({concepto: "", monto: "", categoria: DEFAULT_EXPENSE_CATEGORY, responsableDelGastoUid: "", fecha: chileToday(), observacion: "", tareaId: fixedTaskId});
     });
   };
   const saveLabor = (event) => {
@@ -533,21 +544,21 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
       .catch(() => setEvidenceError("No se pudo abrir el documento. Intenta nuevamente."));
   };
 
-  const personOf = (entry) => entry.responsableDelGastoSnapshot?.nombre || entry.responsableDelGastoSnapshot?.correo || entry.registradoPorSnapshot?.nombre || entry.registradoPorSnapshot?.correo || "Equipo";
+  const personOf = (entry) => entry.responsableDelGastoSnapshot?.nombre || entry.responsableDelGastoSnapshot?.correo ? workPersonIdentity(entry.responsableDelGastoSnapshot, entry.responsableDelGastoUid, members, "Equipo") : workPersonIdentity(entry.registradoPorSnapshot, entry.registradoPorUid, members, "Equipo");
   const annulControl = (kind, entry, key) => <WorkCostDisclosure label="Anular" tone="danger"><WorkAnnulForm label="Motivo de anulación" onAnnul={(motivo, requestId, onError) => runAction(`${key}-annul`, () => kind === "expense" ? anularGastoTrabajo(businessId, workId, entry.id, motivo, requestId) : anularHorasHombreTrabajo(businessId, workId, entry.id, motivo, requestId), {onError})} placeholder="Ej.: monto mal digitado" prefix={kind === "expense" ? "expense-annul" : "labor-annul"} processing={processing} processingKey={`${key}-annul`} submitLabel="Confirmar anulación" /></WorkCostDisclosure>;
 
   return <section className={part ? "works-detail-section works-financial-file works-financial-file--tab" : "works-detail-section works-financial-file"}>
     {!part && <div className="works-section-heading"><div><h3>Costos reales</h3><span>Moneda {currency}</span></div></div>}
     {evidenceError && <div className="works-message works-message--error" role="alert">{evidenceError}</div>}
     <div className={part ? "works-financial-columns works-financial-columns--single" : "works-financial-columns"}>
-      {(!part || part === "expenses") && <section><header><div><h4>Gastos</h4><strong>{formatMoney(expenseTotal, currency, businessLocale)}</strong></div><small>Directos e indirectos.</small></header>
-        {activeExpenses.length > 0 && <WorkCostBreakdown categories={WORK_EXPENSE_CATEGORIES.map((category) => ({value: category.value, label: category.label, amount: activeExpenses.filter((entry) => entry.categoria === category.value).reduce((sum, entry) => sum + entry.monto, 0)}))} currency={currency} directTotal={directExpenseTotal} indirectTotal={indirectExpenseTotal} locale={businessLocale} />}
+      {(!part || part === "expenses") && <section><header><div><h4>Gastos</h4>{showAmounts && <strong>{formatMoney(expenseTotal, currency, businessLocale)}</strong>}</div><small>Directos e indirectos.</small></header>
+        {showAmounts && activeExpenses.length > 0 && <WorkCostBreakdown categories={WORK_EXPENSE_CATEGORIES.map((category) => ({value: category.value, label: category.label, amount: activeExpenses.filter((entry) => entry.categoria === category.value).reduce((sum, entry) => sum + entry.monto, 0)}))} currency={currency} directTotal={directExpenseTotal} indirectTotal={indirectExpenseTotal} locale={businessLocale} />}
         {canRegister && !readOnly && <form className="works-cost-form" onChange={expenseForm.clearError} onSubmit={saveExpense}>
           <h5 className="works-cost-form__title">Nuevo gasto</h5>
           <CostField className="works-cost-field--wide" label="Concepto"><input className="erp-control" maxLength="240" required value={expenseDraft.concepto} onChange={(event) => setExpenseDraft((current) => ({...current, concepto: event.target.value}))} placeholder="Ej.: compra de conectores" /></CostField>
           <CostField label="Monto"><CostMoneyInput currency={currency} locale={businessLocale} min="0.01" max="999999999999.99" step="0.01" required value={expenseDraft.monto} onChange={(event) => setExpenseDraft((current) => ({...current, monto: event.target.value}))} placeholder="0" /></CostField>
-          <CostField label="Tipo de gasto"><select className="erp-control" value={expenseDraft.categoria} onChange={(event) => setExpenseDraft((current) => ({...current, categoria: event.target.value}))}>{WORK_EXPENSE_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}{category.classification === "INDIRECTO" ? " · indirecto" : " · directo"}</option>)}</select></CostField>
-          {materialExpenseExcluded && <Notice variant="info" className="works-cost-field--wide">Este trabajo ya tiene materiales de inventario, así que un gasto de tipo Material sin documento no suma al costo: se deja fuera para no contar dos veces el mismo material. Si el material sale de bodega, regístralo en Materiales. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma.</Notice>}
+          <CostField label="Tipo de gasto"><select className="erp-control" value={expenseDraft.categoria} onChange={(event) => setExpenseDraft((current) => ({...current, categoria: event.target.value}))}>{WORK_EXPENSE_CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.optionLabel}</option>)}</select></CostField>
+          {materialExpenseExcluded && <div className="works-cost-field--wide works-notice-tip"><Notice className="works-notice-tip__notice" variant="info">Un gasto de tipo Material sin documento no suma al costo de este trabajo.</Notice><WorkInfoTip label="Por qué no suma este gasto">Este trabajo ya tiene materiales de inventario, así que ese gasto se deja fuera para no contar dos veces el mismo material. Si el material sale de bodega, regístralo en Materiales. Si lo compraste con boleta o factura y no pasó por bodega, usa «Registrar compra al paso» en Materiales: ese gasto, con su documento, sí suma.</WorkInfoTip></div>}
           {!scoped && <TaskCostSelect tasks={tasks} value={expenseDraft.tareaId} onChange={(tareaId) => setExpenseDraft((current) => ({...current, tareaId}))} />}
           {canManage && <CostField label="Responsable del gasto" optional><select className="erp-control" value={expenseDraft.responsableDelGastoUid} onChange={(event) => setExpenseDraft((current) => ({...current, responsableDelGastoUid: event.target.value}))}><option value="">Sin responsable específico</option>{members.map((member) => <option key={member.uid} value={member.uid}>{getWorkMemberIdentity(member)}</option>)}</select></CostField>}
           <CostField label="Fecha"><input className="erp-control" type="date" required value={expenseDraft.fecha} onChange={(event) => setExpenseDraft((current) => ({...current, fecha: event.target.value}))} /></CostField>
@@ -555,9 +566,9 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
           <WorkFormError error={expenseForm.error} noticeRef={expenseForm.noticeRef} title="No se pudo registrar el gasto" />
           <Button type="submit" loading={processing === "expense-new"} disabled={Boolean(processing) && processing !== "expense-new"}>Registrar gasto</Button>
         </form>}
-        {loading ? <LoadingState variant="section" label="Cargando gastos..." /> : <><h5 className="works-cost-list__title">Gastos registrados ({visibleExpenses.length})</h5><div className="works-cost-list">{visibleExpenses.map((entry) => { const key = `expense-${entry.id}`; const annulled = entry.estado === "anulado"; return <WorkCostEntry key={entry.id} amount={formatMoney(entry.monto, entry.moneda || currency, businessLocale)} annulled={annulled} annulledReason={entry.motivoAnulacion} meta={`${dateLabel(entry.fecha)} · ${personOf(entry)} · ${taskLabel(tasks, entry.tareaId)}`} note={entry.observacion} tags={[WORK_EXPENSE_CATEGORIES.find((item) => item.value === entry.categoria)?.label || entry.categoria, entry.clasificacionCosto === "INDIRECTO" ? "Indirecto" : "Directo", ...(entry.tipoDocumento ? [getWorkExpenseDocumentLabel(entry)] : [])]} title={entry.concepto}><WorkExpenseEvidence annulled={annulled} canAttach={canAttachEvidence(entry)} entries={entry.evidencia || []} onOpen={openEvidence} onUpload={(file) => uploadEvidence(entry.id, file)} processing={processing === `evidence-${entry.id}`} />{canManage && !readOnly && entry.estado !== "anulado" && annulControl("expense", entry, key)}</WorkCostEntry>;})}{!visibleExpenses.length && <WorkCostEmpty icon={Receipt}>Aún no se han registrado gastos.</WorkCostEmpty>}</div></>}
+        {loading ? <LoadingState variant="section" label="Cargando gastos..." /> : <><h5 className="works-cost-list__title">Gastos registrados ({activeExpenses.length})</h5><div className="works-cost-list">{visibleExpenses.map((entry) => { const key = `expense-${entry.id}`; const annulled = entry.estado === "anulado"; return <WorkCostEntry key={entry.id} amount={showAmounts ? formatMoney(entry.monto, entry.moneda || currency, businessLocale) : undefined} annulled={annulled} annulledReason={entry.motivoAnulacion} meta={`${dateLabel(entry.fecha)} · ${personOf(entry)} · ${taskLabel(tasks, entry.tareaId)}`} note={entry.observacion} tags={[WORK_EXPENSE_CATEGORIES.find((item) => item.value === entry.categoria)?.label || entry.categoria, entry.clasificacionCosto === "INDIRECTO" ? "Indirecto" : "Directo", ...(entry.tipoDocumento ? [getWorkExpenseDocumentLabel(entry)] : [])]} title={entry.concepto}><WorkExpenseEvidence annulled={annulled} canAttach={canAttachEvidence(entry)} entries={entry.evidencia || []} onOpen={openEvidence} onUpload={(file) => uploadEvidence(entry.id, file)} processing={processing === `evidence-${entry.id}`} />{canManage && !readOnly && entry.estado !== "anulado" && annulControl("expense", entry, key)}</WorkCostEntry>;})}{!visibleExpenses.length && <WorkCostEmpty icon={Receipt}>Aún no se han registrado gastos.</WorkCostEmpty>}</div></>}
       </section>}
-      {(!part || part === "labor") && <section><header><div><h4>Horas</h4><strong>{laborHours} {laborHours === 1 ? "hora" : "horas"} · {formatMoney(laborTotal, currency, businessLocale)}</strong></div><small>El total se calcula al registrar.</small></header>
+      {(!part || part === "labor") && <section><header><div><h4>Horas</h4><strong>{laborHours} {laborHours === 1 ? "hora" : "horas"}{showAmounts ? ` · ${formatMoney(laborTotal, currency, businessLocale)}` : ""}</strong></div><small>El total se calcula al registrar.</small></header>
         {canRegister && !readOnly && <form className="works-cost-form" onChange={laborForm.clearError} onSubmit={saveLabor}>
           <h5 className="works-cost-form__title">Nuevas horas</h5>
           <CostField className="works-cost-field--wide" label="Actividad"><input className="erp-control" maxLength="240" required value={laborDraft.concepto} onChange={(event) => setLaborDraft((current) => ({...current, concepto: event.target.value}))} placeholder="Ej.: tendido de cableado" /></CostField>
@@ -566,11 +577,11 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
           <CostField label="Horas"><input className="erp-control" type="number" min="0.01" max="1000" step="0.01" required value={laborDraft.horas} onChange={(event) => setLaborDraft((current) => ({...current, horas: event.target.value}))} placeholder="0" /></CostField>
           <CostField label="Costo por hora"><CostMoneyInput currency={currency} locale={businessLocale} min="0.01" max="999999999999.99" step="0.01" required value={laborDraft.costoHora} onChange={(event) => setLaborDraft((current) => ({...current, costoHora: event.target.value}))} placeholder="0" /></CostField>
           <CostField label="Fecha"><input className="erp-control" type="date" required value={laborDraft.fecha} onChange={(event) => setLaborDraft((current) => ({...current, fecha: event.target.value}))} /></CostField>
-          {liveLaborTotal != null && <p className="works-cost-live-total works-cost-field--wide">{liveHours} {liveHours === 1 ? "hora" : "horas"} × {formatMoney(liveRate, currency, businessLocale)} = <strong>{formatMoney(liveLaborTotal, currency, businessLocale)}</strong><span>estimado</span></p>}
+          {showAmounts && liveLaborTotal != null && <p className="works-cost-live-total works-cost-field--wide">{liveHours} {liveHours === 1 ? "hora" : "horas"} × {formatMoney(liveRate, currency, businessLocale)} = <strong>{formatMoney(liveLaborTotal, currency, businessLocale)}</strong><span>estimado</span></p>}
           <WorkFormError error={laborForm.error} noticeRef={laborForm.noticeRef} title="No se pudieron registrar las horas" />
           <Button type="submit" loading={processing === "labor-new"} disabled={Boolean(processing) && processing !== "labor-new"}>Registrar horas</Button>
         </form>}
-        {loading ? <LoadingState variant="section" label="Cargando horas..." /> : <><h5 className="works-cost-list__title">Horas registradas ({visibleLabor.length})</h5><div className="works-cost-list">{visibleLabor.map((entry) => { const key = `labor-${entry.id}`; const annulled = entry.estado === "anulado"; return <WorkCostEntry key={entry.id} amount={formatMoney(entry.total, entry.moneda || currency, businessLocale)} annulled={annulled} annulledReason={entry.motivoAnulacion} meta={`${entry.horas} ${entry.horas === 1 ? "hora" : "horas"} × ${formatMoney(entry.costoHora, entry.moneda || currency, businessLocale)} · ${dateLabel(entry.fecha)} · ${entry.tecnicoSnapshot?.nombre || entry.tecnicoSnapshot?.correo || "Técnico"} · ${taskLabel(tasks, entry.tareaId)}`} title={entry.concepto}>{canManage && !readOnly && entry.estado !== "anulado" && annulControl("labor", entry, key)}</WorkCostEntry>;})}{!visibleLabor.length && <WorkCostEmpty icon={Clock}>Aún no se han registrado horas.</WorkCostEmpty>}</div></>}
+        {loading ? <LoadingState variant="section" label="Cargando horas..." /> : <><h5 className="works-cost-list__title">Horas registradas ({visibleLabor.length})</h5><div className="works-cost-list">{visibleLabor.map((entry) => { const key = `labor-${entry.id}`; const annulled = entry.estado === "anulado"; return <WorkCostEntry key={entry.id} amount={showAmounts ? formatMoney(entry.total, entry.moneda || currency, businessLocale) : undefined} annulled={annulled} annulledReason={entry.motivoAnulacion} meta={`${entry.horas} ${entry.horas === 1 ? "hora" : "horas"}${showAmounts ? ` × ${formatMoney(entry.costoHora, entry.moneda || currency, businessLocale)}` : ""} · ${dateLabel(entry.fecha)} · ${workPersonIdentity(entry.tecnicoSnapshot, entry.tecnicoUid, members, "Técnico")} · ${taskLabel(tasks, entry.tareaId)}`} title={entry.concepto}>{canManage && !readOnly && entry.estado !== "anulado" && annulControl("labor", entry, key)}</WorkCostEntry>;})}{!visibleLabor.length && <WorkCostEmpty icon={Clock}>Aún no se han registrado horas.</WorkCostEmpty>}</div></>}
       </section>}
     </div>
     <p className="works-financial-note"><AppIcon icon={Info} size={14} />{readOnly ? "Costos históricos visibles: reabre el trabajo para registrar o corregir." : "Los registros no se editan: para corregir, anula el original y crea el reemplazo."}</p>
@@ -579,7 +590,7 @@ function FinancialSection({businessId, canManage, currency, currentUserUid, expe
 
 // `taskId` acota la sección igual que en FinancialSection. Los materiales de la venta no se
 // asocian a tareas: en modo acotado no suman al total de la sección.
-function MaterialsSection({businessId, canManage, countryCode, currency, currentUserUid, loading, movements, processing, products, readOnly, role, runAction, saleMaterials, taskId, tasks, workId}) {
+function MaterialsSection({businessId, canManage, countryCode, currency, currentUserUid, loading, movements, processing, products, readOnly, role, runAction, saleMaterials, showAmounts = false, taskId, tasks, workId}) {
   const { locale: businessLocale } = useBusinessFormat();
   const scoped = taskId !== undefined;
   const orphanScope = taskId === WORK_COST_SCOPE_ORPHAN;
@@ -626,19 +637,19 @@ function MaterialsSection({businessId, canManage, countryCode, currency, current
   };
 
   return <section className="works-detail-section works-financial-file works-financial-file--tab">
-    <div className="works-section-heading"><div><h3>Materiales utilizados</h3><span>Salidas menos devoluciones, a su costo</span></div><strong>{formatMoney(Math.max(0, valuedTotal), currency, businessLocale)}</strong></div>
+    <div className="works-section-heading"><div><h3>Materiales utilizados</h3><span>Salidas menos devoluciones{showAmounts ? ", a su costo" : ""}</span></div>{showAmounts && <strong>{formatMoney(Math.max(0, valuedTotal), currency, businessLocale)}</strong>}</div>
     {canConsume && !readOnly && <form className="works-cost-form works-material-form" onChange={exitForm.clearError} onSubmit={saveExit}>
       <h5 className="works-cost-form__title">Nueva salida de material</h5>
       <div className="works-material-product works-cost-field--wide"><CostField label="Producto"><select className="erp-control" required value={draft.itemId} onChange={(event) => setDraft((current) => ({...current, itemId: event.target.value}))}>
-        <option value="">Selecciona producto</option>
-        {products.map((product) => <option key={product.id} value={product.id}>{product.nombre} · stock {Number(product.stock || 0)} {product.unidad || product.unidadStock || "unidad"}</option>)}
-      </select>{selectedProduct && <small className="works-cost-hint">Disponible: {Number(selectedProduct.stock || 0)} {selectedProduct.unidad || selectedProduct.unidadStock || "unidad"}</small>}</CostField><BarcodeInput actionOnly actionLabel="Escanear producto" disabled={Boolean(processing)} onSubmit={scanMaterial} /></div>
+        <option value="">{products.length ? "Selecciona producto" : "No hay productos con stock"}</option>
+        {products.map((product) => <option key={product.id} value={product.id}>{product.nombre} · stock {describeQuantity(Number(product.stock || 0), product.unidad || product.unidadStock, businessLocale)}</option>)}
+      </select>{selectedProduct && <small className="works-cost-hint">Disponible: {describeQuantity(Number(selectedProduct.stock || 0), selectedProduct.unidad || selectedProduct.unidadStock, businessLocale)}</small>}</CostField><ScanProductButton continuous={false} disabled={Boolean(processing)} onSubmit={scanMaterial} /></div>
       {!scoped && <TaskCostSelect tasks={tasks} value={draft.tareaId} onChange={(tareaId) => setDraft((current) => ({...current, tareaId}))} />}
       <CostField label="Cantidad"><input className="erp-control" type="number" min="0.01" max="999999999.99" step="0.01" required value={draft.cantidad} onChange={(event) => setDraft((current) => ({...current, cantidad: event.target.value}))} placeholder="0" /></CostField>
       <CostField label="Fecha"><input className="erp-control" type="date" required value={draft.fecha} onChange={(event) => setDraft((current) => ({...current, fecha: event.target.value}))} /></CostField>
       <WorkFormError error={exitForm.error} noticeRef={exitForm.noticeRef} title="No se pudo registrar la salida" />
       <Button type="submit" loading={processing === "material-exit"} disabled={Boolean(processing) && processing !== "material-exit"}>Registrar salida</Button>
-      {selectedProduct && <dl className="works-material-estimate">
+      {showAmounts && selectedProduct && <dl className="works-material-estimate">
         <div><dt>Costo unitario vigente</dt><dd>{currentUnitCost == null ? "No disponible" : formatMoney(currentUnitCost, currentCostCurrency, businessLocale)}</dd></div>
         <div><dt>Costo estimado de esta salida</dt><dd>{estimatedCost == null ? "Ingresa una cantidad" : formatMoney(estimatedCost, currentCostCurrency, businessLocale)}</dd></div>
       </dl>}
@@ -647,10 +658,10 @@ function MaterialsSection({businessId, canManage, countryCode, currency, current
     <p className="works-financial-note"><AppIcon icon={Info} size={14} />{readOnly ? "Salidas y devoluciones registradas durante el trabajo." : "Cada salida mueve inventario y congela su costo; la devolución restituye stock al mismo costo."}</p>
     {loading ? <LoadingState variant="section" label="Cargando materiales..." /> : <><h5 className="works-cost-list__title">Salidas registradas ({exits.length})</h5><div className="works-cost-list">{exits.map((exit) => {
       const returned = returnedFor(exit.id); const remaining = Math.max(0, Math.round((exit.cantidad - returned) * 100) / 100);
-      return <WorkCostEntry key={exit.id} amount={formatMoney(exit.costoTotal, exit.moneda || currency, businessLocale)} meta={`${exit.cantidad} ${exit.productoSnapshot?.unidad || "unidad"} × ${formatMoney(exit.costoUnitario, exit.moneda || currency, businessLocale)} · ${dateLabel(exit.fecha)} · ${exit.usuarioSnapshot?.nombre || "Equipo"} · ${taskLabel(tasks, exit.tareaId)}`} tags={[`Devuelto ${returned}`, `Pendiente ${remaining}`]} title={exit.productoSnapshot?.nombre || "Producto"}>
+      return <WorkCostEntry key={exit.id} amount={showAmounts ? formatMoney(remaining === exit.cantidad ? exit.costoTotal : exit.costoUnitario * remaining, exit.moneda || currency, businessLocale) : undefined} meta={`${describeQuantity(exit.cantidad, exit.productoSnapshot?.unidad, businessLocale)}${showAmounts ? ` × ${formatMoney(exit.costoUnitario, exit.moneda || currency, businessLocale)}` : ""} · ${dateLabel(exit.fecha)} · ${workPersonIdentity(exit.usuarioSnapshot, exit.usuarioUid, [], "Equipo")} · ${taskLabel(tasks, exit.tareaId)}`} tags={[`Devuelto ${returned}`, `Pendiente ${remaining}`]} title={exit.productoSnapshot?.nombre || "Producto"}>
         {canManage && !readOnly && remaining > 0 && <WorkCostDisclosure label="Devolver"><MaterialReturnForm businessId={businessId} exit={exit} processing={processing} remaining={remaining} runAction={runAction} workId={workId} /></WorkCostDisclosure>}
       </WorkCostEntry>;
-    })}{!exits.length && <WorkCostEmpty icon={PackageOpen}>Aún no se han registrado consumos adicionales.</WorkCostEmpty>}</div></>}
+    })}{!exits.length && <WorkCostEmpty icon={PackageOpen}>Aún no se han registrado salidas.</WorkCostEmpty>}</div></>}
   </section>;
 }
 
@@ -708,7 +719,7 @@ function SaleMaterialsGroup({currency, loading, readOnly, saleMaterials}) {
     <header><div><h3>Materiales incluidos en la venta</h3><p>{readOnly ? "Los materiales de la venta asociada ya fueron descontados del inventario y se conservan como historial." : "Los materiales de la venta asociada ya fueron descontados del inventario. Los consumos adicionales del trabajo se registran en el tablero, en la tarjeta de cada tarea o en General."}</p></div><strong>{formatMoney(saleValuedTotal, currency, businessLocale)}</strong></header>
     {loading ? <LoadingState variant="section" label="Cargando materiales de la venta..." /> : saleMaterials.length > 0 ? <div className="works-sale-materials-list">{saleMaterials.map((material) => <article key={material.id}>
       <div><small>Producto</small><strong>{material.nombre}</strong><span>{material.ventaNumero}</span></div>
-      <div><small>Cantidad</small><strong>{material.cantidad} {material.unidad}</strong></div>
+      <div><small>Cantidad</small><strong>{describeQuantity(material.cantidad, material.unidad, businessLocale)}</strong></div>
       <div><small>Costo unitario histórico</small><strong>{material.costoHistoricoDisponible ? formatMoney(material.costoUnitario, material.moneda || currency, businessLocale) : "No disponible"}</strong></div>
       <div><small>Costo total</small><strong>{material.costoHistoricoDisponible ? formatMoney(material.costoTotal, material.moneda || currency, businessLocale) : "No disponible"}</strong></div>
       <div className="works-material-stock-state"><small>Inventario</small><strong>Stock ya descontado por la Venta</strong></div>
@@ -739,11 +750,17 @@ function CommercialFile({canManage, detail, loading, navigate, onLinkQuote}) {
 }
 
 function Filter({children, label, onChange, value}) { return <label className="erp-field"><span className="erp-field__label">{label}</span><select className="erp-control" value={value} onChange={(event) => onChange(event.target.value)}>{children}</select></label>; }
-function Field({children, className = "", error, label, required}) { return <label className={`erp-field ${className}`}><span className="erp-field__label">{label}{required ? " *" : ""}</span>{children}{error && <small className="works-field-error">{error}</small>}</label>; }
+// Con `tip` el campo lleva un ⓘ (WorkInfoTip) junto a la etiqueta. Un botón dentro de un <label> pasaría a ser el control
+// etiquetado y dejaría el campo sin nombre, así que con ayuda el campo es un grupo: la etiqueta es un <span> con `labelId` y
+// el control se enlaza con aria-labelledby (lo pone quien llama) al texto de la etiqueta, sin el botón.
+function Field({children, className = "", error, label, labelId, required, tip}) {
+  if (!tip) return <label className={`erp-field ${className}`}><span className="erp-field__label">{label}{required ? " *" : ""}</span>{children}{error && <small className="works-field-error">{error}</small>}</label>;
+  return <div className={`erp-field ${className}`} role="group" aria-labelledby={labelId}><span className="erp-field__label works-field-label"><span id={labelId}>{label}{required ? " *" : ""}</span><WorkInfoTip label={`Qué es ${label}`}>{tip}</WorkInfoTip></span>{children}{error && <small className="works-field-error">{error}</small>}</div>;
+}
 function FormSection({children, title}) { return <section className="works-form-section"><h3>{title}</h3>{children}</section>; }
 function DetailDisclosure({children, defaultOpen = false, summary, title}) { return <details className="works-detail-disclosure" open={defaultOpen || undefined}><summary><span><strong>{title}</strong><small>{summary}</small></span></summary><div className="works-detail-disclosure__content">{children}</div></details>; }
-function taskLabel(tasks, taskId) { return taskId ? tasks.find((task) => task.id === taskId)?.titulo || "Tarea no disponible" : "Trabajo completo"; }
-function TaskCostSelect({onChange, tasks, value}) { return <CostField label="Asociado a"><select className="erp-control" value={value} onChange={(event) => onChange(event.target.value)}><option value="">Costo general del trabajo</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.titulo}</option>)}</select></CostField>; }
+function taskLabel(tasks, taskId) { return taskId ? tasks.find((task) => task.id === taskId)?.titulo || "Tarea no disponible" : "General"; }
+function TaskCostSelect({onChange, tasks, value}) { return <CostField label="Asociado a"><select className="erp-control" value={value} onChange={(event) => onChange(event.target.value)}><option value="">General</option>{tasks.map((task) => <option key={task.id} value={task.id}>{task.titulo}</option>)}</select></CostField>; }
 function workPersonIdentity(snapshot, uid, members = [], fallback = "Sin responsable principal") {
   return getWorkHistoricalPersonIdentity(snapshot, uid, members, fallback);
 }
@@ -800,31 +817,30 @@ function WorkProgressCell({work}) {
   return <span className="works-progress-cell"><progress className="works-task-progress works-task-progress--thin" max="100" value={progress.percent} aria-label={`Avance de tareas de ${work.numero}`} /><span>{Math.round(progress.percent)}% · {progress.completed}/{progress.total} tareas</span></span>;
 }
 
-// El costo de la Lista (y del Tablero) sale de los totales guardados en el proyecto
-// (getWorkAccumulatedCost): no hace lecturas extra. La ficha calcula el suyo desde el detalle cargado y
-// suma además los materiales de ventas confirmadas, que los totales guardados no incluyen; con una venta
-// confirmada ambas cifras pueden diferir. Solo lo ve quien gestiona trabajos.
-function WorkList({canManage, filtersActive, hasAnyWork, hiddenClosedCount, members = [], onCreate, onEdit, onOpen, works}) {
+// El costo de la Lista sale de los totales guardados en el proyecto más los materiales de sus ventas confirmadas
+// (getWorkAccumulatedCost con `saleMaterialsByWork`, que se arma con las ventas que `load` ya trae para quien
+// gestiona): no hace lecturas extra y da la misma cifra que la ficha y el Tablero. La Lista no se pinta hasta que
+// esa carga termina (esqueleto), así que no hay un costo sin ventas. Solo lo ve quien gestiona trabajos.
+function WorkList({canManage, filtersActive, hasAnyWork, hiddenClosedCount, members = [], onCreate, onEdit, onOpen, saleMaterialsByWork = new Map(), works}) {
   const { locale: businessLocale } = useBusinessFormat();
   if (!works.length) return <WorksEmptyState canManage={canManage} filtersActive={filtersActive} hasAnyWork={hasAnyWork} hiddenClosedCount={hiddenClosedCount} onCreate={onCreate} />;
-  const cost = (work) => formatMoney(getWorkAccumulatedCost(work), work.moneda || "CLP", businessLocale);
+  const cost = (work) => formatMoney(getWorkAccumulatedCost(work, {saleMaterials: saleMaterialsByWork.get(work.id) || []}), work.moneda || "CLP", businessLocale);
   return <><div className="erp-table-region erp-desktop-only"><table className="erp-table works-table"><thead><tr><th>Trabajo</th><th>Cliente</th><th>Responsable principal</th><th>Progreso</th>{canManage && <th><WorkAccumulatedCostLabel /></th>}<th>Término planificado</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>{works.map((work) => <tr key={work.id}><td className="works-work-cell"><button className="works-link" type="button" onClick={() => onOpen(work)}><strong>{work.numero}</strong><span>{work.titulo}</span></button>{showsPriority(work.prioridad) && <Priority value={work.prioridad} />}</td><td>{work.clienteSnapshot?.nombreRazonSocial || "Sin cliente"}</td><td><WorkPersonCell members={members} snapshot={work.responsableSnapshot} uid={work.responsableUid} /></td><td><WorkProgressCell work={work} /></td>{canManage && <td className="works-cost-cell">{cost(work)}</td>}<td>{dateLabel(work.fechaPrevista)}</td><td><Status value={work.estado} /></td><td><div className="works-row-actions"><button className="works-row-actions__view" type="button" onClick={() => onOpen(work)}>Ver</button></div></td></tr>)}</tbody></table></div><div className="erp-card-list erp-mobile-only">{works.map((work) => <article key={work.id} className="erp-record-card"><header className="erp-record-card__header"><div><span className="works-number">{work.numero}</span><h3 className="erp-record-card__title">{work.titulo}</h3></div><Status value={work.estado} /></header><dl className="erp-meta-grid"><div className="erp-meta"><dt className="erp-meta__label">Cliente</dt><dd className="erp-meta__value">{work.clienteSnapshot?.nombreRazonSocial || "Sin cliente"}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Responsable principal</dt><dd className="erp-meta__value"><WorkPersonCell members={members} snapshot={work.responsableSnapshot} uid={work.responsableUid} /></dd></div>{showsPriority(work.prioridad) && <div className="erp-meta"><dt className="erp-meta__label">Prioridad</dt><dd className="erp-meta__value"><Priority value={work.prioridad} /></dd></div>}<div className="erp-meta"><dt className="erp-meta__label">Término planificado</dt><dd className="erp-meta__value">{dateLabel(work.fechaPrevista)}</dd></div><div className="erp-meta"><dt className="erp-meta__label">Progreso</dt><dd className="erp-meta__value"><WorkProgressCell work={work} /></dd></div>{canManage && <div className="erp-meta"><dt className="erp-meta__label"><WorkAccumulatedCostLabel /></dt><dd className="erp-meta__value">{cost(work)}</dd></div>}</dl><div className="works-card-actions"><Button type="button" variant="secondary" onClick={() => onOpen(work)}>Ver ficha</Button>{canManage && !isWorkOperationalReadOnly(work) && <Button type="button" variant="secondary" onClick={() => onEdit(work)}>Editar</Button>}</div></article>)}</div></>;
 }
 
 // Tarjeta de resumen de la ficha: costo acumulado y avance destacados (mismo patrón visual que el panel de
 // ganancia de Ventas, con clases propias) y los datos del trabajo debajo. `costPending` muestra "—" mientras el
 // detalle carga o falló, porque el costo sale de ese detalle y un $0 sería engañoso. Este costo suma también
-// los materiales de ventas confirmadas (por eso su rótulo lo dice); el de la Lista y el Tablero (totales guardados)
-// no, así que pueden diferir. `breakdown` es el mismo getWorkCostSummary del que sale el total: la línea
+// los materiales de ventas confirmadas, igual que el del Tablero y el de la Lista. `breakdown` es el mismo getWorkCostSummary del que sale el total: la línea
 // «Horas · Gastos · Materiales» no hace consultas nuevas.
-function WorkSummary({breakdown, cost, costPending = false, members, onOpenBalance, work}) {
+function WorkSummary({breakdown, cost, costPending = false, members, onOpenBalance, showAmounts = false, work}) {
   const { locale: businessLocale } = useBusinessFormat();
   const progress = getWorkTaskProgress(work);
   const identity = workPersonIdentity(work.responsableSnapshot, work.responsableUid, members);
   const money = (value) => formatMoney(value, work.moneda || "CLP", businessLocale);
   return <section className="works-summary-card" aria-label="Resumen del trabajo">
     <dl className="works-summary-card__key">
-      <div className="works-summary-card__metric works-summary-card__metric--primary"><dt><WorkAccumulatedCostLabel includesSaleMaterials /></dt><dd><strong>{costPending ? "—" : money(cost)}</strong>{!costPending && breakdown && <span className="works-summary-card__breakdown">Horas {money(breakdown.labor)} · Gastos {money(breakdown.expenses)} · Materiales {money(breakdown.materials)}</span>}{onOpenBalance && <button className="works-summary-card__link" type="button" onClick={onOpenBalance}>Ver balance completo</button>}</dd></div>
+      {showAmounts && <div className="works-summary-card__metric works-summary-card__metric--primary"><dt><WorkAccumulatedCostLabel /></dt><dd><strong>{costPending ? "—" : money(cost)}</strong>{!costPending && breakdown && <span className="works-summary-card__breakdown">Horas {money(breakdown.labor)} · Gastos {money(breakdown.expenses)} · Materiales {money(breakdown.materials)}</span>}{onOpenBalance && <button className="works-summary-card__link" type="button" onClick={onOpenBalance}>Ver balance completo</button>}</dd></div>}
       <div className="works-summary-card__metric"><dt>Avance de tareas</dt><dd><strong>{Math.round(progress.percent)}%</strong><span>{progress.completed}/{progress.total} tareas</span><progress className="works-task-progress" max="100" value={progress.percent} aria-label="Avance de tareas del trabajo" /></dd></div>
     </dl>
     <dl className="works-summary-card__meta">
@@ -849,7 +865,6 @@ function WorkBalanceSection({balance, loading}) {
   return <section className="works-detail-section works-balance">
     <div className="works-section-heading"><div><h3>Balance y margen</h3><span>{balance.estado === "COMPLETO" ? "Con Ventas confirmadas" : balance.estado === "PARCIAL_SIN_VENTA" ? "Balance parcial · sin Venta confirmada" : "Balance bloqueado · monedas incompatibles"}</span></div><strong>{balance.moneda}</strong></div>
     {inconsistent && <div className="works-message works-message--error" role="alert">No se mezclaron importes. Moneda base {balance.moneda}; incompatibles: {balance.monedasIncompatibles.join(", ")}.</div>}
-    {balance.estado === "PARCIAL_SIN_VENTA" && <p className="works-empty-copy">Aún no hay venta confirmada para calcular resultado y margen. Los costos registrados se muestran igualmente.</p>}
     {!inconsistent && <><dl className="works-balance-grid works-balance-primary">
       <div><dt><span>Ingresos</span><WorkInfoTip label="Qué incluye Ingresos">{WORK_BALANCE_HELP.ingresos}</WorkInfoTip></dt><dd>{balance.valorComercial == null ? <BalanceEmptyValue reason="Aún no hay una venta confirmada." /> : money(balance.valorComercial)}</dd></div>
       <div><dt><span>Costos</span><WorkInfoTip label="Qué incluye Costos">{WORK_BALANCE_HELP.costos}</WorkInfoTip></dt><dd>{money(balance.costoTotal)}</dd></div>

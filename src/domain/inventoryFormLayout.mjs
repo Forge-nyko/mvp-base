@@ -4,7 +4,6 @@
 // precios (eso sigue en inventoryMvp.mjs) ni cambia la regla de stock bajo (que
 // sigue en inventoryLowStock.mjs). Todos los campos están siempre visibles: no hay
 // secciones plegables.
-import { getGeneralLowStockThreshold } from "./inventoryLowStock.mjs";
 import { INVENTORY_UNITS, parseInventoryNumber } from "./inventoryMvp.mjs";
 
 // Orden visual de los campos, de arriba hacia abajo y de izquierda a derecha, tal
@@ -59,19 +58,14 @@ export function getFirstInventoryErrorField(errors = {}, tipoItem = "producto") 
   return getInventoryFieldOrder(tipoItem).find((field) => keys.includes(field)) || keys[0];
 }
 
-// Ayuda bajo el stock: describe la regla real de inventoryLowStock.mjs. Con
-// mínimo propio (> 0) manda ese mínimo; con mínimo 0 rige el umbral general del
-// negocio (si sus alertas están activas). En ambos casos se compara "igual o menor".
-export function getInventoryLowStockHelperText(stockMinimo, lowStockSettings) {
+// Ayuda bajo el stock: describe la regla real de inventoryLowStock.mjs. Solo cuenta el stock mínimo propio del ítem
+// (mayor que cero); con stock 0 el estado es "Sin stock", aparte del stock bajo.
+export function getInventoryLowStockHelperText(stockMinimo) {
   const minimum = parseInventoryNumber(stockMinimo);
   if (minimum !== null && minimum > 0) {
-    return `Se marcará como stock bajo cuando el stock sea ${minimum} o menos (el mínimo de este ítem).`;
+    return `Se marcará como stock bajo cuando quede entre 1 y ${minimum} (el mínimo de este ítem). Con 0 unidades se muestra como Sin stock.`;
   }
-  const threshold = getGeneralLowStockThreshold(lowStockSettings);
-  if (threshold > 0) {
-    return `Sin stock mínimo propio, rige el umbral general del negocio: se marcará como stock bajo con ${threshold} o menos.`;
-  }
-  return "Sin stock mínimo propio y sin umbral general activo en el negocio, este ítem no se marcará como stock bajo.";
+  return "Con stock mínimo 0 este ítem no genera alerta de stock bajo. Indica un mínimo mayor que 0 para recibir el aviso; con 0 unidades se muestra como Sin stock.";
 }
 
 // Advertencia al cambiar la unidad de un ítem que ya tiene stock (solo al editar).

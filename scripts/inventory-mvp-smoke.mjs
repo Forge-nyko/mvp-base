@@ -13,17 +13,21 @@ import {
   filterInventoryItems,
   followInventoryStockUnit,
   getInventoryStockValue,
+  getInventoryStockLevel,
   isInventoryLowStock,
   parseInventoryNumber,
   resolveInventoryBarcodeScan,
   summarizeInventory,
   validateInventoryDraft,
 } from "../src/domain/inventoryMvp.mjs";
-import { isLowStockByRule } from "../src/domain/inventoryLowStock.mjs";
+import { getStockLevel, isLowStockByRule, isOutOfStockByRule } from "../src/domain/inventoryLowStock.mjs";
 import { getInventoryMetrics } from "../src/domain/reportModel.mjs";
 import {
+  INVENTORY_HEADER_ALIASES,
   INVENTORY_TEMPLATE_COLUMNS,
   MAX_LOCAL_INVENTORY_ROWS,
+  analyzeInventoryHeaders,
+  buildHeaderAliasLookup,
   markInventoryImportRowsExempt,
   buildInventoryImportBatchRequestId,
   confirmLocalInventoryImport,
@@ -303,86 +307,56 @@ function main() {
   assert.equal(isInventoryLowStock(list[1]), false);
   assert.equal(isInventoryLowStock(list[3]), false);
 
-  // summarizeInventory(items, { lowStockSettings }): el mínimo por ítem
-  // manda si está definido; el umbral general solo decide para ítems sin
-  // mínimo propio (mismo criterio que el hint de "Umbral general de stock
-  // bajo" en CompanyConfig).
-  const generalThreshold = (umbralStockBajo) => ({ alertasStockBajo: true, umbralStockBajo });
-  const thresholdCases = [
-    { id: "own-min-low", nombre: "Con mínimo propio, bajo", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 1, stockMinimo: 2, estado: "activo" },
-    { id: "own-min-ok", nombre: "Con mínimo propio, ok pese al umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 10, stockMinimo: 2, estado: "activo" },
-    { id: "no-min-low-by-threshold", nombre: "Sin mínimo propio, bajo por umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 3, stockMinimo: 0, estado: "activo" },
-    { id: "no-min-ok", nombre: "Sin mínimo propio, sobre el umbral general", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 20, stockMinimo: 0, estado: "activo" },
-  ];
-  assert.equal(
-    summarizeInventory(thresholdCases).lowStock,
-    1,
-    "sin lowStockSettings, solo el mínimo por ítem cuenta (own-min-low)"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: { alertasStockBajo: false, umbralStockBajo: 5 } }).lowStock,
-    1,
-    "alertasStockBajo desactivado se comporta igual que sin umbral"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: generalThreshold(5) }).lowStock,
-    2,
-    "el umbral general suma ítems sin mínimo propio (no-min-low-by-threshold)"
-  );
-  assert.equal(
-    summarizeInventory(thresholdCases, { lowStockSettings: generalThreshold(20) }).lowStock,
-    3,
-    "own-min-ok sigue sin contar pese a un umbral general alto: el mínimo por ítem tiene prioridad"
-  );
-
-  // Regla única de stock bajo (isLowStockByRule), la misma que usan
-  // summarizeInventory, isInventoryLowStock y getInventoryMetrics.
-  const rule = (stock, stockMinimo, settings) => isLowStockByRule({ stock, stockMinimo }, settings);
-  // Mínimo propio: stock <= mínimo (el igual cuenta).
-  assert.equal(rule(1, 2), true, "mínimo propio: bajo el mínimo");
-  assert.equal(rule(2, 2), true, "mínimo propio: igual al mínimo cuenta como bajo");
-  assert.equal(rule(3, 2), false, "mínimo propio: sobre el mínimo");
-  // Umbral general: misma comparación stock <= umbral (el igual cuenta).
-  assert.equal(rule(4, 0, generalThreshold(5)), true, "umbral general: bajo el umbral");
-  assert.equal(rule(5, 0, generalThreshold(5)), true, "umbral general: igual al umbral cuenta como bajo, igual que el mínimo");
-  assert.equal(rule(6, 0, generalThreshold(5)), false, "umbral general: sobre el umbral");
-  assert.equal(rule(5, undefined, generalThreshold(5)), true, "stockMinimo ausente usa el umbral general");
-  // El mínimo propio manda sobre el umbral general, en ambos sentidos.
-  assert.equal(rule(10, 2, generalThreshold(20)), false, "mínimo propio bajo manda sobre un umbral general alto");
-  assert.equal(rule(10, 15, generalThreshold(5)), true, "mínimo propio alto manda sobre un umbral general bajo");
-  // alertasStockBajo = false apaga solo el umbral general.
-  const alertsOff = { alertasStockBajo: false, umbralStockBajo: 5 };
-  assert.equal(rule(3, 0, alertsOff), false, "alertas apagadas: sin mínimo propio no hay stock bajo");
-  assert.equal(rule(1, 2, alertsOff), true, "alertas apagadas: el mínimo propio sigue vigente");
-  // Umbral general 0, settings ausentes o incompletos: solo el mínimo propio.
-  assert.equal(rule(0, 0, generalThreshold(0)), false, "umbral general 0 no marca nada");
-  assert.equal(rule(3, 0), false, "sin settings no hay umbral general");
-  assert.equal(rule(3, 0, {}), false, "settings sin umbral no marcan nada");
-  // Mínimo 0 y stock 0: no es bajo por su mínimo (el agotado es otro
-  // evento), pero sí por un umbral general activo.
-  assert.equal(rule(0, 0), false, "mínimo 0 y stock 0 no es stock bajo por su mínimo");
-  assert.equal(rule(0, 0, alertsOff), false, "mínimo 0 y stock 0 con alertas apagadas tampoco");
-  assert.equal(rule(0, 0, generalThreshold(5)), true, "mínimo 0 y stock 0 cuenta por el umbral general activo");
-  // Stock no numérico: no se puede evaluar.
+  // Regla única (inventoryLowStock.mjs): stock bajo solo si stockMinimo > 0 y 0 < stock <= stockMinimo.
+  // Stock 0 es «Sin stock» (estado aparte). Sin umbral general: con mínimo 0 no hay alerta.
+  const stockItem = (id, stock, stockMinimo, extra = {}) => ({ id, nombre: id, tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock, stockMinimo, estado: "activo", ...extra });
+  const rule = (stock, stockMinimo) => isLowStockByRule({ stock, stockMinimo });
+  // Caso reportado: «Producto QA Chile», stock 4 y mínimo 0 → sin alerta.
+  assert.equal(rule(4, 0), false, "mínimo 0 con stock 4 no alerta");
+  assert.equal(rule(4, undefined), false, "mínimo ausente con stock 4 no alerta");
+  assert.equal(rule(4, null), false, "mínimo nulo con stock 4 no alerta");
+  assert.equal(rule(4, 5), true, "mínimo 5 con stock 4 sí alerta");
+  assert.equal(rule(5, 5), true, "igual al mínimo cuenta como bajo");
+  assert.equal(rule(6, 5), false, "sobre el mínimo no alerta");
+  assert.equal(rule(1, 5), true, "un producto con 1 unidad y mínimo 5 es stock bajo");
+  assert.equal(rule(0, 5), false, "stock 0 no es stock bajo: es Sin stock");
+  assert.equal(rule(0, 0), false, "stock 0 y mínimo 0 tampoco");
+  assert.equal(rule(-1, 5), false, "stock negativo tampoco es stock bajo");
   assert.equal(rule(undefined, 2), false, "stock ausente no se marca");
-  assert.equal(rule("abc", 2, generalThreshold(5)), false, "stock no numérico no se marca");
+  assert.equal(rule("abc", 2), false, "stock no numérico no se marca");
+  assert.equal(isLowStockByRule({ stock: 3, stockMinimo: 5 }, { alertasStockBajo: true, umbralStockBajo: 99 }), true, "un umbral general heredado de la configuración no cambia nada");
+  assert.equal(isLowStockByRule({ stock: 4, stockMinimo: 0 }, { alertasStockBajo: true, umbralStockBajo: 5 }), false, "el umbral general (por defecto 5) ya no genera alertas");
+  // Estados: «Sin stock» aparte de «Stock bajo» y «Disponible».
+  assert.equal(getStockLevel({ stock: 0, stockMinimo: 5 }), "sin_stock");
+  assert.equal(getStockLevel({ stock: 4, stockMinimo: 5 }), "stock_bajo");
+  assert.equal(getStockLevel({ stock: 4, stockMinimo: 0 }), "disponible");
+  assert.equal(getStockLevel({ stock: 6, stockMinimo: 5 }), "disponible");
+  assert.equal(getStockLevel({ stock: null, stockMinimo: 5 }), null);
+  assert.equal(isOutOfStockByRule({ stock: 0, stockMinimo: 0 }), true, "sin stock aunque no tenga mínimo");
 
-  // isInventoryLowStock: misma regla, solo para productos activos.
-  assert.equal(isInventoryLowStock(thresholdCases[2]), false, "sin settings, el umbral general no aplica en la fila");
-  assert.equal(isInventoryLowStock(thresholdCases[2], generalThreshold(5)), true, "la fila ahora respeta el umbral general");
-  assert.equal(isInventoryLowStock({ ...thresholdCases[0], tipoItem: "servicio" }, generalThreshold(5)), false, "un servicio nunca tiene stock bajo");
-  assert.equal(isInventoryLowStock({ ...thresholdCases[0], estado: "inactivo" }, generalThreshold(5)), false, "un ítem archivado nunca tiene stock bajo");
-
-  // Los tres puntos de uso coinciden sobre la misma lista y configuración.
-  for (const settings of [undefined, alertsOff, generalThreshold(5), generalThreshold(20)]) {
-    const expected = thresholdCases.filter((item) => isInventoryLowStock(item, settings)).map(({ id }) => id);
-    assert.equal(summarizeInventory(thresholdCases, { lowStockSettings: settings }).lowStock, expected.length);
-    assert.deepEqual(
-      getInventoryMetrics(thresholdCases, { lowStockSettings: settings }).lowStockProducts.map(({ id }) => id),
-      expected,
-      "getInventoryMetrics usa la misma regla que /inventario"
-    );
-  }
+  // Lista, recuadro de resumen, filtro, ficha y Reportes/Inicio comparten la misma regla.
+  const stockCases = [
+    stockItem("qa-chile", 4, 0),
+    stockItem("bajo", 4, 5),
+    stockItem("igual", 5, 5),
+    stockItem("ok", 10, 5),
+    stockItem("agotado-con-minimo", 0, 5),
+    stockItem("agotado-sin-minimo", 0, 0),
+    stockItem("servicio", 1, 5, { tipoItem: "servicio" }),
+    stockItem("archivado", 1, 5, { estado: "inactivo" }),
+  ];
+  const expectedLow = ["bajo", "igual"];
+  assert.deepEqual(stockCases.filter((item) => isInventoryLowStock(item)).map(({ id }) => id), expectedLow, "la lista y el filtro marcan solo los de stock bajo");
+  assert.equal(summarizeInventory(stockCases).lowStock, expectedLow.length, "el recuadro «Stock bajo» cuenta lo mismo");
+  assert.deepEqual(getInventoryMetrics(stockCases).lowStockProducts.map(({ id }) => id), expectedLow, "Reportes e Inicio usan la misma regla");
+  assert.equal(getInventoryStockLevel(stockCases[0]), "disponible", "QA Chile (stock 4, mínimo 0): disponible");
+  assert.equal(getInventoryStockLevel(stockCases[1]), "stock_bajo");
+  assert.equal(getInventoryStockLevel(stockCases[4]), "sin_stock");
+  assert.equal(getInventoryStockLevel(stockCases[5]), "sin_stock");
+  assert.equal(getInventoryStockLevel(stockCases[6]), null, "un servicio no tiene nivel de stock");
+  assert.equal(getInventoryStockLevel(stockCases[7]), null, "un ítem archivado no tiene nivel de stock");
+  // Los alias de ítems adaptados (stockMinimo ausente) siguen la misma regla.
+  assert.equal(isInventoryLowStock({ id: "sin-campo", nombre: "Sin campo", tipoItem: "producto", costoBase: 10, margenDeseado: 10, stock: 4, estado: "activo" }), false);
 
   const headers = mapInventoryHeaders(["TÍPO ÍTEM", "Producto", "Código", "Área", "Categoría", "Medida", "Costo Base", "Margen %", "Precio venta", "Cantidad", "Stock mínimo", "Descripción"]);
   assert.equal(headers.tipoItem, 0);
@@ -423,6 +397,138 @@ function main() {
   assert.ok(exemptionRows[1].warnings.some((warning) => /columna de IVA se ignora/.test(warning)));
   assert.equal(exemptionRows[0].warnings.some((warning) => /columna de IVA/.test(warning)), false);
   assert.equal(mapInventoryHeaders(["Exento IVA"]).exentoIva, 0);
+
+  // «Forzar refresco» de referencias de mercado confirma con un diálogo de la app, con el mismo texto que antes.
+  {
+    const marketSource = readFileSync(new URL("../src/features/references/MarketPriceReferencesView.jsx", import.meta.url), "utf8");
+    assert.doesNotMatch(marketSource, /(?:window|globalThis)\.confirm\(/, "referencias de mercado no usa confirm() nativo");
+    assert.match(marketSource, /const handleRefresh = \(\) => setRefreshConfirmOpen\(true\);/);
+    assert.match(marketSource, /Los precios guardados todavía están vigentes \(hasta 24 horas\)\. ¿Deseas forzar una nueva búsqueda en Google Shopping\? Gasta una búsqueda de tu cuota\./);
+    assert.match(marketSource, /Estos precios se acaban de buscar\. ¿Deseas buscar otra vez en Google Shopping\? Gasta una búsqueda de tu cuota\./);
+    assert.match(marketSource, /const confirmRefresh = \(\) => \{\s*setRefreshConfirmOpen\(false\);\s*load\(\{ mode: "force" \}\);/, "solo al confirmar se fuerza la búsqueda");
+  }
+
+  // Alias de encabezados: tabla normalizada (sin tildes, minúsculas, sin espacios dobles), solo coincidencia exacta.
+  {
+    const aliasCases = {
+      costoBase: ["Costo neto", "Costo unitario", "Costo", "Precio de compra", "Precio compra", "COSTO  NETO", "  costo-unitario "],
+      margenDeseado: ["Recargo", "Recargo %", "Margen %", "RECARGO"],
+      precioManual: ["Precio", "Precio venta", "Precio de venta", "PVP", "pvp"],
+      stock: ["Cantidad", "Cant.", "Existencias", "CANT."],
+      codigoSolicitado: ["Código", "SKU", "Código interno", "CÓDIGO  INTERNO"],
+      nombre: ["Producto", "Ítem", "ÍTEM", "Descripción corta", "descripcion   corta"],
+      unidad: ["Unidad", "UM", "um"],
+    };
+    for (const [field, labels] of Object.entries(aliasCases)) {
+      for (const label of labels) {
+        assert.equal(mapInventoryHeaders(["x", label])[field], 1, `«${label}» debe mapear a ${field}`);
+      }
+    }
+    // Solo coincidencia exacta: nada de adivinar por parecido o por prefijo.
+    for (const label of ["Costos", "Costo total", "Costo de venta", "Precio costo", "Precios", "Recargos", "Margen bruto", "PVP sugerido", "Cant", "Cantidades", "Unidades", "Código de proveedor", "Productos", "Descripción larga", "U.M.", "UMA"]) {
+      const indexes = mapInventoryHeaders([label]);
+      assert.deepEqual(Object.values(indexes).filter((index) => index >= 0), [], `«${label}» no debe mapear a ningún campo`);
+    }
+    // «Descripción» sola sigue siendo la descripción; «Descripción corta» es el nombre.
+    const description = mapInventoryHeaders(["Descripción corta", "Descripción"]);
+    assert.equal(description.nombre, 0);
+    assert.equal(description.descripcion, 1);
+    // «Código» y «Código de barras» no se confunden.
+    const codes = mapInventoryHeaders(["Código de barras", "Código"]);
+    assert.equal(codes.codigoBarras, 0);
+    assert.equal(codes.codigoSolicitado, 1);
+
+    // La tabla no asigna un mismo alias a dos campos; si lo hiciera, el alias se descarta del mapa.
+    assert.deepEqual(buildHeaderAliasLookup(INVENTORY_HEADER_ALIASES).conflicts, [], "la tabla de alias no tiene alias ambiguos");
+    const conflicting = buildHeaderAliasLookup({ costoBase: ["precio", "costo"], precioManual: ["Precio", "pvp"] });
+    assert.deepEqual(conflicting.conflicts, ["precio"]);
+    assert.equal(conflicting.lookup.has("precio"), false, "un alias ambiguo no se mapea");
+    assert.equal(conflicting.lookup.get("costo"), "costoBase");
+    assert.equal(analyzeInventoryHeaders(["Precio", "PVP"], conflicting.lookup).indexes.precioManual, 1, "solo el alias no ambiguo mapea");
+
+    // Dos columnas del archivo para el mismo campo: ambiguo, no se mapea ninguna ni se adivina.
+    const twoCosts = analyzeInventoryHeaders(["Nombre", "Costo", "Costo neto", "Precio"]);
+    assert.equal(twoCosts.indexes.costoBase, -1);
+    assert.equal(twoCosts.indexes.nombre, 0);
+    assert.equal(twoCosts.indexes.precioManual, 3);
+    assert.deepEqual(twoCosts.ambiguous, [{ field: "costoBase", headers: ["Costo", "Costo neto"] }]);
+    assert.equal(analyzeInventoryHeaders(["Costo", "costo"]).indexes.costoBase, -1, "dos columnas iguales también son ambiguas");
+    assert.deepEqual(analyzeInventoryHeaders(["Costo neto"]).ambiguous, []);
+
+    // De punta a punta con encabezados de otro sistema: costo, recargo, precio y stock entran al borrador.
+    const aliasRows = transformInventorySpreadsheetRows([
+      ["Ítem", "SKU", "UM", "Costo neto", "Recargo %", "PVP", "Cant."],
+      ["Cable UTP", "CAB-01", "metro", 1000, 35, 1500, 40],
+    ]);
+    assert.equal(aliasRows[0].draft.nombre, "Cable UTP");
+    assert.equal(aliasRows[0].draft.codigoSolicitado, "CAB-01");
+    assert.equal(aliasRows[0].draft.unidad, "metro");
+    assert.equal(aliasRows[0].draft.costoBase, 1000);
+    assert.equal(aliasRows[0].draft.margenDeseado, 35);
+    assert.equal(aliasRows[0].draft.precioManual, 1500);
+    // Sin columna Tipo el tipo queda por elegir (error de tipo), pero lo mapeado llega intacto.
+    assert.equal(aliasRows[0].draft.stock, 0, "sin tipo producto el stock no se toma");
+    const aliasProduct = transformInventorySpreadsheetRows([
+      ["Tipo", "Producto", "Marca", "Modelo", "Costo", "Existencias"],
+      ["producto", "Switch 8p", "TP-Link", "SG108", 20000, 7],
+    ]);
+    assert.equal(aliasProduct[0].draft.stock, 7);
+    assert.equal(aliasProduct[0].draft.costoBase, 20000);
+
+    // Columnas no reconocidas que hablan de IVA o de valor bruto: solo se avisa; el cálculo no cambia.
+    {
+      const taxRows = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo neto", "Costo con IVA", "Precio con IVA", "Valor bruto", "Activa", "Costo c/IVA"],
+        ["servicio", "Visita", "hora", 1000, 1190, 1500, 1190, "sí", 1190],
+      ]);
+      const taxWarnings = taxRows[0].warnings;
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Costo con IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Precio con IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Valor bruto». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.ok(taxWarnings.includes("Se ignoró la columna «Costo c/IVA». El costo se toma de «Costo neto» como valor neto (sin IVA)."));
+      assert.equal(taxWarnings.filter((warning) => warning.startsWith("Se ignoró la columna")).length, 4, "«Activa» contiene «iva» pero no es la palabra IVA");
+      // Solo avisa: el costo sigue siendo el de la columna reconocida y no hay errores nuevos.
+      assert.equal(taxRows[0].draft.costoBase, 1000);
+      assert.equal(taxRows[0].draft.precioManual, "");
+      assert.equal(Object.keys(taxRows[0].fieldErrors).length, 0);
+      const withoutTax = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo neto", "Activa", "Archivado"],
+        ["servicio", "Visita", "hora", 1000, "sí", "no"],
+      ]);
+      assert.equal(withoutTax[0].warnings.some((warning) => warning.startsWith("Se ignoró la columna")), false);
+      // Una columna de IVA reconocida («IVA») conserva su aviso propio y no se duplica con este.
+      const knownTax = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo", "IVA"],
+        ["producto", "Cable", "unidad", 1000, 19],
+      ]);
+      assert.equal(knownTax[0].warnings.some((warning) => warning.startsWith("Se ignoró la columna")), false);
+      assert.ok(knownTax[0].warnings.some((warning) => /columna de IVA se ignora/.test(warning)));
+      // Sin columna de costo reconocida se dice sin inventar una.
+      const noCost = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo con IVA"],
+        ["servicio", "Visita", "hora", 1190],
+      ]);
+      assert.ok(noCost[0].warnings.includes("Se ignoró la columna «Costo con IVA». No hay una columna de costo reconocida; el costo debe ser un valor neto (sin IVA)."));
+      assert.ok(noCost[0].fieldErrors.costoBase, "el costo faltante sigue marcándose como error");
+      // La advertencia llega a todas las filas.
+      const manyRows = transformInventorySpreadsheetRows([
+        ["Tipo", "Nombre", "Unidad", "Costo", "Costo con IVA"],
+        ["servicio", "A", "hora", 10, 12],
+        ["servicio", "B", "hora", 20, 24],
+      ]);
+      assert.deepEqual(manyRows.map((row) => row.warnings.length), [1, 1]);
+      assert.deepEqual(analyzeInventoryHeaders(["Costo", "Valor bruto"]).ignoredTaxHeaders, ["Valor bruto"]);
+    }
+
+    // Columnas ambiguas: el campo queda sin valor y cada fila lo advierte (nunca se elige una al azar).
+    const ambiguousRows = transformInventorySpreadsheetRows([
+      ["Tipo", "Nombre", "Unidad", "Costo", "Costo neto"],
+      ["servicio", "Visita", "hora", 100, 200],
+    ]);
+    assert.equal(ambiguousRows[0].draft.costoBase, "", "con dos columnas de costo no se toma ninguna");
+    assert.ok(ambiguousRows[0].fieldErrors.costoBase, "el costo faltante se marca como error");
+    assert.ok(ambiguousRows[0].warnings.some((warning) => /Varias columnas podrían ser Costo base \(Costo, Costo neto\)/.test(warning)));
+  }
 
   const formattedImportRows = transformInventorySpreadsheetRows([
     ["tipo", "nombre", "codigo", "area", "categoria", "unidad", "costo_base", "margen", "precio_manual", "stock", "stock_minimo", "descripcion"],

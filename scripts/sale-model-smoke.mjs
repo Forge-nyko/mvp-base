@@ -117,7 +117,8 @@ assert.match(saleSummary, /className="sale-summary__confirm"\s+disabled=\{proces
 assert.doesNotMatch(saleSummary, /po-button--primary/, "un solo botón principal, sin otra familia de botón");
 assert.equal((saleSummary.match(/<Button\b/g) || []).length, 2, "dos acciones: Confirmar venta y el enlace Guardar para después");
 assert.match(saleSummary, /simple = false/, "el detalle histórico conserva el resumen anterior");
-assert.match(saleSummary, /discountTotal > 0 \? `-\$\{money\(discountTotal\)\}` : money\(0\)/);
+assert.match(saleSummary, /buildNetTotalsRows\(\{subtotal: totals\.subtotal, descuentoTotal: discountTotal, neto: totals\.neto\}\)/, "Subtotal (neto) sin descuentos y Subtotal/Descuentos/Neto con descuentos, como las hojas imprimibles");
+assert.match(saleSummary, /row\.negative \? `-\$\{money\(row\.amount\)\}` : money\(row\.amount\)/);
 assert.match(saleSummary, /Ellipsis/);
 assert.match(saleSummary, /No puedes confirmar esta venta porque uno o más productos no tienen stock suficiente/);
 assert.match(salePage, /sale-context-card/);
@@ -138,7 +139,7 @@ assert.doesNotMatch(salePage, /Stock: Stock aplicado/);
 assert.match(saleClient, /sale-context-client__snapshot/);
 // Bloque 1: selector en línea con la misma lista (clientes activos), filtro y onChange; el diálogo sigue para el histórico.
 assert.match(saleClient, /function InlineSaleClientSelector/);
-assert.match(saleClient, /client\.estado === "activo" && searchable\(`\$\{client\.nombreRazonSocial\} \$\{client\.rut\}`\)/, "sólo clientes activos, mismo filtro");
+assert.match(saleClient, /client\.estado === "activo" && matchesClientSearch\(client, search\)/, "sólo clientes activos, mismo filtro compartido (nombre, correo, teléfono y RUT tolerante)");
 assert.match(saleClient, /onChange\(client\.clienteId\); finish\(\)/, "elegir cliente usa el mismo onChange");
 assert.match(saleClient, /function DialogSaleClientSelector/);
 assert.match(saleClient, /<ResponsiveDialog open=\{open\}/);
@@ -465,4 +466,6 @@ const newDetailCss = detailStyles.slice(detailStyles.indexOf("/* Detalle histór
 assert.ok(newDetailCss.length > 500);
 assert.doesNotMatch(newDetailCss, /#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/, "sin colores literales");
 assert.doesNotMatch(newDetailCss, /--color-(brand-[6-9]00|dark-)/, "sin colores de marca fijos ni dark-* como color");
+assert.doesNotMatch(saleClient, /Snapshot histórico/, "el detalle de venta no muestra jerga técnica");
+assert.equal((saleClient.match(/Datos del cliente al momento de la venta/g) || []).length, 2, "la nota del cliente histórico dice qué es");
 console.log("OK detalle de venta: estructura, sin estado de cobro y CSS sólo con tokens");

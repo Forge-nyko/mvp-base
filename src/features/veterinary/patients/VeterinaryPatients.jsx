@@ -15,6 +15,7 @@ import {
   subscribeToVeterinaryPatients,
 } from "../data/veterinaryDataService";
 import {buildVeterinaryPatientMutationPayload, formatVeterinaryPatientAge, getVeterinaryPatientFieldErrors} from "../domain/patientModel.mjs";
+import {matchesRutSearch} from "../../../domain/rut.mjs";
 import VeterinaryPhotoMap from "../attention/VeterinaryPhotoMap";
 import MicrochipScanner from "./MicrochipScanner";
 import PatientDetail from "./PatientDetail";
@@ -441,6 +442,8 @@ export default function VeterinaryPatients({businessId, countryCode, mode}) {
         </nav>
       )}
       {mode === "list" && <VeterinaryPatientList businessId={businessId} countryCode={countryCode} patients={patients} getTutor={getTutor}
+        matchesTutorSearch={(tutor, query) => countryCode === "CL" &&
+          matchesRutSearch(query, tutor?.identificadorFiscalValor, tutor?.rut, tutor?.identificadorFiscalNormalizado)}
         search={search} onSearchChange={setSearch} onRegister={registerPatient} onOpenPatient={(id) => navigate(patientPath(id))} />}
       {mode === "new" && <PatientForm key="nuevo" businessId={businessId} countryCode={countryCode}
         tutors={tutors} onTutorCreated={addTutor} onSaved={showSavedPatient} />}

@@ -175,13 +175,17 @@ try {
   assert.ok(unchanged.includes("Filtro de aceite sintético") && unchanged.includes(plain(formatters.formatBusinessMoney(171, "BOB", "es-BO"))), "la descripción es texto y el total es cantidad × precio × descuento");
 
   // --- 4. Resumen: descuento global, subtotal neto, IVA, total, botón y motivo --------------------------------------------------
-  const totals = {subtotal: 1000, descuentoItems: 50, descuento: 100, neto: 850, iva: 110.5, total: 960.5};
+  const totals = {subtotal: 1000, descuentoItems: 50, descuento: 100, descuentoTotal: 150, neto: 850, iva: 110.5, total: 960.5};
   for (const [country, currency, locale, rate, symbolPattern] of [["BOB", "BOB", "es-BO", 13, /Bs/], ["CLP", "CLP", "es-CL", 19, /\$/]]) {
     const props = {currency, locale, isEditMode: false, onDiscountChange() {}, onSave() {}, quote: {descuento: 100, afectaIva: true}, saveBlocked: true, saveBlockedReason: "Falta: cliente", saving: false, savingEstado: "", totals, totalsError: "", taxName: "IVA", taxRate: rate};
     const html = wrap(React.createElement(summaryPanel, props), country === "BOB" ? BOB : CLP);
     assert.ok(html.includes("<h2>Resumen</h2>") && !html.includes("Totales"), `${country}: título "Resumen"`);
     assert.ok(html.includes(`>Descuento (${currency})</label>`) && html.includes('id="quote-global-discount"') && html.includes('value="100"'), `${country}: descuento global con su moneda`);
-    assert.ok(html.includes("<span>Subtotal neto</span>") && html.includes("<span>Descuentos por línea</span>") && html.includes(`<span>IVA ${rate}%</span>`), `${country}: subtotal neto, descuentos por línea e IVA`);
+    assert.ok(html.includes("<span>Subtotal</span>") && html.includes("<span>Neto</span>") && html.includes("<span>Descuentos por línea</span>") && html.includes(`<span>IVA ${rate}%</span>`), `${country}: con descuentos, Subtotal, Neto, descuentos por línea e IVA`);
+    assert.ok(!html.includes("<span>Subtotal neto</span>") && !html.includes("<span>Subtotal (neto)</span>"), `${country}: con descuentos no hay Subtotal (neto)`);
+    const withoutDiscount = wrap(React.createElement(summaryPanel, {...props, quote: {descuento: 0, afectaIva: true}, totals: {...totals, descuentoItems: 0, descuento: 0, descuentoTotal: 0, neto: 1000}}), country === "BOB" ? BOB : CLP);
+    assert.ok(withoutDiscount.includes("<span>Subtotal (neto)</span>") && !withoutDiscount.includes("<span>Neto</span>") && !withoutDiscount.includes("<span>Subtotal</span>"), `${country}: sin descuentos, una sola fila Subtotal (neto)`);
+    assert.ok(withoutDiscount.indexOf("<span>Subtotal (neto)</span>") < withoutDiscount.indexOf('id="quote-global-discount"'), `${country}: el campo de descuento mantiene su lugar tras la primera fila`);
     assert.ok(html.includes('<div class="po-summary__total"><span>Total</span>'), `${country}: total destacado`);
     assert.ok(symbolPattern.test(html) && html.includes(plain(formatters.formatMoney(960.5, currency, locale))), `${country}: importes con la moneda del negocio`);
     assert.match(html, /<button[^>]*purchase-summary__primary[^>]*disabled=""[^>]*aria-describedby="quote-save-blocked-reason"/, `${country}: botón principal deshabilitado y descrito por el motivo`);
@@ -190,7 +194,8 @@ try {
   }
   const enabled = wrap(React.createElement(summaryPanel, {currency: "BOB", locale: "es-BO", isEditMode: true, onDiscountChange() {}, onSave() {}, quote: {descuento: 0, afectaIva: false}, saveBlocked: false, saveBlockedReason: "", saving: false, savingEstado: "", totals: {...totals, descuentoItems: 0}, totalsError: "No se pudieron calcular los totales.", taxName: "IVA", taxRate: 13}), BOB);
   assert.ok(enabled.includes("Guardar cambios") && !enabled.includes("El número se asignará") && !enabled.includes("quote-save-blocked-reason"), "edición: Guardar cambios, sin aviso del número ni motivo");
-  assert.ok(enabled.includes("IVA (exenta)") && !enabled.includes("Descuentos por línea") && enabled.includes("No se pudieron calcular los totales."), "exenta, sin descuentos por línea y con el error de totales");
+  assert.ok(enabled.includes("IVA (exenta)") && !enabled.includes("<span>Descuentos por línea</span>") && enabled.includes("No se pudieron calcular los totales."), "exenta, sin descuentos por línea y con el error de totales");
+  assert.ok(enabled.includes('aria-label="Qué es el descuento global"') && enabled.includes("descuento global sobre toda la cotización"), "el descuento global lleva su ícono de ayuda");
 
   // --- 5. Condiciones: tarjeta visible con los mismos campos de siempre ---------------------------------------------------------
   const condProps = {

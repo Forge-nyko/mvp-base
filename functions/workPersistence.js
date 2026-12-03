@@ -178,23 +178,20 @@ function taskSubtasks(task) {
   return Array.isArray(task.subtareas) ? task.subtareas : [];
 }
 
-function taskProgressPoints(task) {
-  const subtasks = taskSubtasks(task);
-  if (!subtasks.length) return taskIsCompleted(task) ? 100 : 0;
-  return Math.round((subtasks.filter((entry) => entry?.completada === true).length / subtasks.length) * 10000) / 100;
-}
-
-function storedProgressPoints(work) {
-  const stored = Number(work.progresoAcumulado);
-  return Number.isFinite(stored) ? stored : Math.max(0, Number(work.tareasCompletadas || 0)) * 100;
-}
-
-function progressWorkPatch(work, previousTask, nextTask, timestamp, uid) {
-  const total = Math.max(0, Number(work.tareasTotal || 0));
-  const points = Math.max(0, roundMoney(storedProgressPoints(work) - taskProgressPoints(previousTask) + taskProgressPoints(nextTask)));
+// El avance del trabajo cuenta tareas completadas (igual que "N/M tareas"); las subtareas
+// solo aportan al avance de cada tarea (getTaskProgress), no al del trabajo.
+function workProgressFields(completedCount, total) {
+  const completed = Math.min(Math.max(0, Number(total || 0)), Math.max(0, Number(completedCount || 0)));
   return {
-    progresoAcumulado: points,
-    progresoPct: total ? Math.round((points / total) * 100) / 100 : 0,
+    progresoAcumulado: completed * 100,
+    progresoPct: total ? Math.round((completed / total) * 10000) / 100 : 0,
+  };
+}
+
+function progressWorkPatch(work, completedCount, timestamp, uid) {
+  const total = Math.max(0, Number(work.tareasTotal || 0));
+  return {
+    ...workProgressFields(completedCount, total),
     ultimoAvanceEn: timestamp,
     ultimaActividadEn: timestamp,
     modeloTrabajoVersion: WORK_MODEL_VERSION,
@@ -1009,7 +1006,7 @@ async function crearTareaTrabajoV2Handler(request, dependencies) {
       actualizadoEn: timestamp,
     });
     const nextTotal = Number(work.tareasTotal || 0) + 1;
-    transaction.update(workRef, {...taskAssigneeWorkAccess(work, input.responsableUid, assignedPerson), tareasTotal: nextTotal, progresoAcumulado: storedProgressPoints(work), progresoPct: nextTotal ? Math.round((storedProgressPoints(work) / nextTotal) * 100) / 100 : 0, modeloTrabajoVersion: WORK_MODEL_VERSION, ultimaActividadEn: timestamp, actualizadoPorUid: context.uid, actualizadoEn: timestamp});
+    transaction.update(workRef, {...taskAssigneeWorkAccess(work, input.responsableUid, assignedPerson), tareasTotal: nextTotal, ...workProgressFields(work.tareasCompletadas, nextTotal), modeloTrabajoVersion: WORK_MODEL_VERSION, ultimaActividadEn: timestamp, actualizadoPorUid: context.uid, actualizadoEn: timestamp});
     writeEvent(transaction, workRef, {businessId: context.businessId, type: "tarea_creada", actorUid: context.uid, actor, detail: {tareaId: taskRef.id, tareaTitulo: input.titulo}, timestamp});
     if (assignedPerson) writeEvent(transaction, workRef, {businessId: context.businessId, type: "tarea_asignada", actorUid: context.uid, actor, detail: {tareaId: taskRef.id, tareaTitulo: input.titulo, responsableNombre: assignedPerson.nombre}, timestamp});
     result = {tareaId: taskRef.id, idempotent: false};
@@ -1072,7 +1069,7 @@ async function cambiarEstadoTareaTrabajoV2Handler(request, dependencies) {
     };
     transaction.update(taskRef, nextTask);
     const count = Math.max(0, Number(work.tareasCompletadas || 0) + (completed && !taskIsCompleted(task) ? 1 : !completed && taskIsCompleted(task) ? -1 : 0));
-    transaction.update(workRef, {...progressWorkPatch(work, task, nextTask, timestamp, context.uid), tareasCompletadas: Math.min(Number(work.tareasTotal || 0), count)});
+    transaction.update(workRef, {...progressWorkPatch(work, count, timestamp, context.uid), tareasCompletadas: Math.min(Number(work.tareasTotal || 0), count)});
     const eventType = completed ? "tarea_completada" : taskIsCompleted(task) ? "tarea_reabierta" : requestedStatus === "en_espera" ? "tarea_en_espera" : "estado_tarea_cambiado";
     writeEvent(transaction, workRef, {businessId: context.businessId, type: eventType, actorUid: context.uid, actor, detail: {tareaId: taskId, tareaTitulo: task.titulo, estadoAnterior: previousStatus, estadoNuevo: requestedStatus, motivoEspera: requestedStatus === "en_espera" ? motivoEspera : String(task.motivoEspera || "")}, timestamp});
     result = {tareaId: taskId, estado: requestedStatus, completada: completed, idempotent: false};
@@ -1105,7 +1102,7 @@ async function agregarSubtareaTrabajoHandler(request, dependencies) {
     const timestamp = FieldValue.serverTimestamp();
     const nextTask = {...task, subtareas: [...subtareas, {id: subtaskId, titulo, completada: false, completadaEn: null, completadaPorUid: null}], actualizadoEn: timestamp};
     transaction.update(taskRef, {modeloTareaVersion: WORK_TASK_MODEL_VERSION, subtareas: nextTask.subtareas, actualizadoEn: timestamp});
-    transaction.update(workRef, progressWorkPatch(work, task, nextTask, timestamp, context.uid));
+    transaction.update(workRef, progressWorkPatch(work, work.tareasCompletadas, timestamp, context.uid));
     writeEvent(transaction, workRef, {businessId: context.businessId, type: "subtarea_agregada", actorUid: context.uid, actor, detail: {tareaId: taskId, tareaTitulo: task.titulo, subtareaId: subtaskId, subtareaTitulo: titulo}, timestamp});
     result = {tareaId: taskId, subtareaId: subtaskId, idempotent: false};
     transaction.create(requestRef, taskRequestPayload({businessId: context.businessId, fingerprint: requestFingerprint, operation: "agregar_subtarea", result, timestamp, uid: context.uid, workId, taskId}));
@@ -1143,7 +1140,7 @@ async function actualizarSubtareaTrabajoHandler(request, dependencies) {
     const nextSubtasks = subtareas.map((entry, currentIndex) => currentIndex === index ? nextSubtask : entry);
     const timestamp = FieldValue.serverTimestamp(); const nextTask = {...task, subtareas: nextSubtasks, actualizadoEn: timestamp};
     transaction.update(taskRef, {modeloTareaVersion: WORK_TASK_MODEL_VERSION, subtareas: nextSubtasks, actualizadoEn: timestamp});
-    transaction.update(workRef, progressWorkPatch(work, task, nextTask, timestamp, context.uid));
+    transaction.update(workRef, progressWorkPatch(work, work.tareasCompletadas, timestamp, context.uid));
     writeEvent(transaction, workRef, {businessId: context.businessId, type: hasCompleted ? (request.data.completada ? "subtarea_completada" : "subtarea_reabierta") : "subtarea_editada", actorUid: context.uid, actor, detail: {tareaId: taskId, tareaTitulo: task.titulo, subtareaId: subtaskId, subtareaTitulo: nextSubtask.titulo}, timestamp});
     result = {tareaId: taskId, subtareaId: subtaskId, completada: nextSubtask.completada, idempotent: false};
     transaction.create(requestRef, taskRequestPayload({businessId: context.businessId, fingerprint: requestFingerprint, operation: "actualizar_subtarea", result, timestamp, uid: context.uid, workId, taskId}));
@@ -1169,7 +1166,7 @@ async function eliminarSubtareaTrabajoHandler(request, dependencies) {
     if (current.completada) fail(HttpsError, "failed-precondition", "Las subtareas completadas se conservan para mantener su historial.");
     const nextTask = {...task, subtareas: subtareas.filter((entry) => entry?.id !== subtaskId)}; const timestamp = FieldValue.serverTimestamp();
     transaction.update(taskRef, {modeloTareaVersion: WORK_TASK_MODEL_VERSION, subtareas: nextTask.subtareas, actualizadoEn: timestamp});
-    transaction.update(workRef, progressWorkPatch(work, task, nextTask, timestamp, context.uid));
+    transaction.update(workRef, progressWorkPatch(work, work.tareasCompletadas, timestamp, context.uid));
     writeEvent(transaction, workRef, {businessId: context.businessId, type: "subtarea_eliminada", actorUid: context.uid, actor, detail: {tareaId: taskId, tareaTitulo: task.titulo, subtareaId: subtaskId, subtareaTitulo: current.titulo}, timestamp});
     result = {tareaId: taskId, subtareaId: subtaskId, idempotent: false};
     transaction.create(requestRef, taskRequestPayload({businessId: context.businessId, fingerprint: requestFingerprint, operation: "eliminar_subtarea", result, timestamp, uid: context.uid, workId, taskId}));
@@ -1313,8 +1310,8 @@ async function eliminarTareaTrabajoV2Handler(request, dependencies) {
     ].filter(Boolean);
     if (blockers.length) fail(HttpsError, "failed-precondition", taskDeletionBlockedMessage(blockers));
     const timestamp = FieldValue.serverTimestamp(); transaction.delete(taskRef);
-    const nextTotal = Math.max(0, Number(work.tareasTotal || 0) - 1); const points = Math.max(0, roundMoney(storedProgressPoints(work) - taskProgressPoints(task)));
-    transaction.update(workRef, {tareasTotal: nextTotal, progresoAcumulado: points, progresoPct: nextTotal ? Math.round((points / nextTotal) * 100) / 100 : 0, ultimaActividadEn: timestamp, actualizadoPorUid: context.uid, actualizadoEn: timestamp});
+    const nextTotal = Math.max(0, Number(work.tareasTotal || 0) - 1);
+    transaction.update(workRef, {tareasTotal: nextTotal, ...workProgressFields(work.tareasCompletadas, nextTotal), ultimaActividadEn: timestamp, actualizadoPorUid: context.uid, actualizadoEn: timestamp});
     writeEvent(transaction, workRef, {businessId: context.businessId, type: "tarea_eliminada", actorUid: context.uid, actor, detail: {tareaId: taskId, tareaTitulo: task.titulo}, timestamp});
     result = {tareaId: taskId, idempotent: false};
     transaction.create(requestRef, taskRequestPayload({businessId: context.businessId, fingerprint: requestFingerprint, operation: "eliminar", result, timestamp, uid: context.uid, workId, taskId}));

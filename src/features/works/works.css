@@ -48,7 +48,11 @@
 .works-field--wide { grid-column: 1 / -1; }
 .works-form textarea { resize: vertical; }
 .works-form option[value="cancelado"]:not(:checked) { display: none; }
+/* Cliente fijado por la cotización asociada: aspecto claro de solo lectura (fondo apagado, sin cursor de edición). */
+.works-form .works-control--locked:disabled { background: var(--color-surface-subtle); border-style: dashed; color: var(--color-text-muted); cursor: not-allowed; opacity: 1; }
 .works-form-help { color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: var(--line-height-default); margin: 0; }
+/* Etiqueta con ⓘ (Field con tip): el botón queda junto al texto sin ensanchar la fila. */
+.works-field-label { align-items: center; display: inline-flex; gap: var(--space-1); }
 .works-field-optional { color: var(--color-text-muted); font-size: 11px; font-weight: var(--font-weight-medium); margin-left: var(--space-2); }
 .works-field-error { color: var(--color-danger-700); font-size: var(--font-size-xs); }
 /* Error del backend dentro de un formulario o diálogo (Notice) y mensajes de campo en rejillas de formulario. */
@@ -58,7 +62,7 @@
 /* Nota fija en el pie del diálogo, sobre los botones (el pie se parte en dos líneas). */
 .works-form-automatic-note { color: var(--color-text-muted); flex: 1 0 100%; font-size: var(--font-size-xs); line-height: var(--line-height-default); margin: 0; text-align: left; }
 .works-participants { border: 0; margin: 0; padding: 0; }
-.works-participants legend { color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-2); }
+.works-participants legend { align-items: center; display: inline-flex; gap: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); margin-bottom: var(--space-2); }
 .works-participants > div { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .works-participants label { align-items: center; background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-pill); display: inline-flex; font-size: var(--font-size-xs); gap: var(--space-1); padding: .4rem .65rem; }
 .works-quote-selector { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -324,23 +328,20 @@
 
 /* Tokens faltantes nuevos encontrados en esta pasada: ninguno. */
 
-/* Ficha por pestañas y formulario (Equipo, Más detalles). */
+/* Ficha por pestañas y formulario (Equipo). */
 .works-empty-line { color: var(--color-text-muted) !important; font-size: var(--font-size-sm); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .works-overview-meta__wide { grid-column: 1 / -1; }
 .works-overview-meta dd.works-overview-description { line-height: 1.55; white-space: pre-wrap; }
 .works-participants input[type="checkbox"] { margin: 0; }
 .works-participants > .works-empty-line { padding: var(--space-1) 0; }
-.works-more-details { border-top: 1px solid var(--color-border-subtle); padding: var(--space-3) 0 0; }
-.works-more-details > summary { color: var(--color-text-strong); cursor: pointer; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); list-style: none; }
-.works-more-details > summary::-webkit-details-marker { display: none; }
-.works-more-details > summary::before { content: "+"; display: inline-block; margin-right: var(--space-2); text-align: center; width: 1em; }
-.works-more-details[open] > summary::before { content: "−"; }
-.works-more-details > summary:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset); }
-.works-more-details[open] > summary { margin-bottom: var(--space-2); }
 /* Pestañas de la ficha fijas bajo el título del diálogo al hacer scroll. Viven con sus paneles dentro de
    .works-detail-body (un bloque, no la grilla de .works-detail): el sticky de un hijo de grilla no pasa del alto de su fila. */
 .works-detail-body { min-width: 0; }
-.works-detail-tabs { background: var(--color-surface-panel); margin-top: 0; position: sticky; top: 0; z-index: 2; }
+/* El cuerpo del diálogo tiene relleno arriba: sin cubrirlo, el contenido que sube por ese hueco (el título de la
+   sección) asoma sobre la barra (Chrome detiene el sticky debajo del relleno del contenedor). --shadow-cover-above
+   prolonga el fondo de la barra hacia arriba sobre ese relleno; el cuerpo la recorta en el borde. El z-index de --z-sticky mantiene la barra por encima
+   del contenido posicionado de los paneles. */
+.works-detail-tabs { background: var(--color-surface-panel); box-shadow: var(--shadow-cover-above); margin-top: 0; position: sticky; top: 0; z-index: var(--z-sticky); }
 .works-detail-body > [role="tabpanel"] { padding-top: var(--space-3); }
 
 /* Error de carga de lista y ficha: mensaje + Reintentar (nunca el vacío). */
@@ -481,7 +482,7 @@ button.works-task-board__card:focus-visible { outline: var(--focus-outline); out
 .works-evidence-status--missing { background: var(--color-warning-50); border: 1px solid var(--color-warning-200); border-radius: var(--radius-pill); color: var(--color-warning-800); font-weight: var(--font-weight-semibold); padding: 2px var(--space-3); }
 
 .works-cost-disclosure { margin-left: auto; }
-.works-cost-disclosure > summary { border: 1px solid; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); list-style: none; padding: var(--space-1) var(--space-3); }
+.works-cost-disclosure > summary { border: 1px solid; width: fit-content; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); list-style: none; padding: var(--space-1) var(--space-3); }
 .works-cost-disclosure > summary::-webkit-details-marker { display: none; }
 .works-cost-disclosure > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .works-cost-disclosure--danger > summary { border-color: var(--color-danger-200); color: var(--color-danger-700); }
@@ -594,9 +595,14 @@ button.works-task-board__card:focus-visible { outline: var(--focus-outline); out
 .works-work-cell .works-priority { margin-top: var(--space-1); }
 .works-person-cell { align-items: center; display: inline-flex; gap: var(--space-2); min-width: 0; }
 .works-person-cell__name { color: var(--color-text-strong); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
-/* Aclaración del costo bajo el rótulo, visible sin depender del hover (Lista, tarjeta móvil y Tablero). */
-.works-cost-label { display: grid; gap: 2px; }
-.works-cost-label__note { color: var(--color-text-muted); font-size: 11px; font-weight: var(--font-weight-regular); letter-spacing: normal; text-transform: none; white-space: normal; }
+/* Rótulo del costo con su ⓘ (Lista, tarjeta móvil, Tablero y ficha). El panel no hereda las mayúsculas del encabezado. */
+.works-cost-label { align-items: center; display: inline-flex; gap: var(--space-1); }
+.works-cost-label .works-info__panel { letter-spacing: normal; text-transform: none; white-space: normal; }
+/* Aviso con su ⓘ al lado: el ⓘ queda fuera del aviso para no anidar un role dentro de role="status". El ícono
+   propio del aviso se oculta (es decorativo y duplicaría al ⓘ clicable de la derecha). */
+.works-notice-tip { align-items: flex-start; display: flex; gap: var(--space-1); }
+.works-notice-tip__notice > :first-child { display: none; }
+.works-notice-tip > :first-child { flex: 1 1 auto; min-width: 0; }
 
 .works-summary-card { background: var(--color-surface-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); display: grid; gap: var(--space-4); padding: var(--space-4); }
 .works-summary-card__key { display: grid; gap: var(--space-5); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }

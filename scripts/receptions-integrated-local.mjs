@@ -286,8 +286,19 @@ try {
   console.log("OK respuesta proveedor separada y corregible");
 
   const observedOrder = `observed-${RUN_ID}`; await seedOrder(observedOrder, 1, "confirmada_con_observaciones");
-  await call(owner, "crearRecepcionDesdeOrden")({businessId, ordenCompraId: observedOrder, requestId: requestId("observed")});
-  console.log("OK confirmación con observaciones conserva flujo de recepción");
+  const supplierComment = "Entrega parcial: faltan 2 unidades";
+  await adminDb.doc(`negocios/${businessId}/ordenesCompra/${observedOrder}`).update({"respuestaProveedor.comentario": supplierComment});
+  const observedReception = await call(owner, "crearRecepcionDesdeOrden")({businessId, ordenCompraId: observedOrder, requestId: requestId("observed")});
+  // La recepción conserva el estado real y la observación del proveedor (antes quedaba "confirmada" y sin comentario).
+  assert.equal(observedReception.data.recepcion.respuestaProveedorEstado, "confirmada_con_observaciones");
+  assert.equal(observedReception.data.recepcion.respuestaProveedorComentario, supplierComment);
+  const observedItems = observedReception.data.recepcion.items.map((line) => ({lineaId: line.lineaId, cantidad: line.tipoItem === "producto" ? 1 : 0, costoUnitario: line.costoUnitario, descuentoPct: line.descuentoPct}));
+  await call(owner, "actualizarRecepcionBorrador")({businessId, recepcionId: observedReception.data.recepcion.id, recepcion: {fechaRecepcion: "2026-08-14", observaciones: "Recibido con diferencias", items: observedItems}});
+  const observedStored = (await adminDb.doc(`negocios/${businessId}/recepciones/${observedReception.data.recepcion.id}`).get()).data();
+  assert.equal(observedStored.respuestaProveedorEstado, "confirmada_con_observaciones");
+  assert.equal(observedStored.respuestaProveedorComentario, supplierComment);
+  assert.equal(observedStored.observaciones, "Recibido con diferencias");
+  console.log("OK confirmación con observaciones conserva flujo de recepción, estado real y comentario del proveedor");
 
   const purchase = await call(owner, "crearCompra")({businessId, requestId: requestId("purchase"), compra: {proveedorId: providerId, fechaCompra: "2026-08-14", tipoDocumento: "factura", fechaDocumento: "2026-08-14", numeroDocumentoProveedor: "F-1", items: [{lineaId: "purchase-line", itemId: productId, cantidad: 3, costoUnitario: 1200, descuentoPct: 0}]}});
   assert.equal(purchase.data.compra.empresaSnapshot.razonSocial, companyProfileB.razonSocial);

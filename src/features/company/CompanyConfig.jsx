@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  BellRing,
   Building2,
   Check,
   FileUp,
@@ -42,8 +41,10 @@ import {
 import {
   isValidBusinessEmail,
   isValidChileanRut,
-  normalizeChileanRut,
 } from "../../domain/businessForm";
+import {formatFiscalIdentifierForDisplay} from "../../domain/fiscalIdentifier.mjs";
+import {getRutCheckDigitMessage, getRutStatus} from "../../domain/rut.mjs";
+import FiscalIdInput from "../../components/contacts/FiscalIdInput";
 import {
   ALLOWED_COMPANY_LOGO_TYPES,
   DEFAULT_INVENTORY_SETTINGS,
@@ -175,12 +176,6 @@ function isValidOptionalUrl(value) {
   } catch {
     return false;
   }
-}
-
-function formatRutInput(value) {
-  const normalized = normalizeChileanRut(value).replace(/-/g, "");
-  if (normalized.length < 2) return normalized;
-  return `${normalized.slice(0, -1)}-${normalized.slice(-1)}`;
 }
 
 function validateLogo(file) {
@@ -586,7 +581,7 @@ function BusinessInformationSection({ businessId, canEdit, focusTarget, onBusine
                   ? (form.identificadorFiscalTipo || "Identificador fiscal")
                   : `Estado del ${form.identificadorFiscalTipo || "identificador fiscal"}`}
                 targetId="empresa-fiscal"
-                value={form.identificadorFiscalValor}
+                value={formatFiscalIdentifierForDisplay(form.paisCodigo, form.identificadorFiscalValor)}
                 wide
                 accent={isVerified}
                 trailing={isVerified ? (
@@ -838,10 +833,12 @@ function BusinessVerificationSection({
       ...current,
       paisCodigo: value.paisCodigo || "CL",
       identificadorFiscalTipo: value.identificadorFiscalTipo || "Identificación fiscal",
-      identificadorFiscalValor:
+      identificadorFiscalValor: formatFiscalIdentifierForDisplay(
+        value.paisCodigo || "CL",
         value.verificacionEmpresa?.identificadorFiscalDeclaradoValor ||
         value.verificacionEmpresa?.identificadorFiscalValor ||
-        value.identificadorFiscalValor || "",
+        value.identificadorFiscalValor || ""
+      ),
       correoSolicitante: current.correoSolicitante ||
         currentUserEmail || value.email || "",
       telefonoSolicitante: current.telefonoSolicitante ||
@@ -884,6 +881,12 @@ function BusinessVerificationSection({
     requestRef.current = "";
     setError("");
   };
+  // Solo en Chile: al salir del campo se avisa si el RUT está incompleto o su dígito verificador no coincide.
+  const [fiscalIdTouched, setFiscalIdTouched] = React.useState(false);
+  const fiscalIdError = form.paisCodigo === "CL" && fiscalIdTouched
+    ? getRutCheckDigitMessage(form.identificadorFiscalValor) ||
+      (getRutStatus(form.identificadorFiscalValor) === "incomplete" ? "Ingresa el RUT completo. Ejemplo: 12.345.678-5." : "")
+    : "";
   const chooseEvidence = (selected) => {
     setError("");
     requestRef.current = "";
@@ -910,7 +913,7 @@ function BusinessVerificationSection({
     }
     if (form.paisCodigo === "CL" &&
       !isValidChileanRut(form.identificadorFiscalValor)) {
-      setError("Ingresa un RUT válido.");
+      setError(getRutCheckDigitMessage(form.identificadorFiscalValor) || "Ingresa un RUT válido.");
       return;
     }
     if (form.relacionSolicitante.trim().length < 2) {
@@ -963,7 +966,7 @@ function BusinessVerificationSection({
       </div>
       {verification.estado === BUSINESS_VERIFICATION_STATES.NOT_VERIFIED && <p>Aún no se ha enviado una solicitud. Completa los datos y solicita la revisión.</p>}
       {verification.estado === BUSINESS_VERIFICATION_STATES.PENDING && <p>La solicitud está en revisión. Podrás comenzar a operar cuando sea aprobada.</p>}
-      {verification.estado === BUSINESS_VERIFICATION_STATES.VERIFIED && <p><strong>{verification.identificadorFiscalTipo || form.identificadorFiscalTipo}: {verification.identificadorFiscalValor || form.identificadorFiscalValor}</strong> · ✓ Verificado</p>}
+      {verification.estado === BUSINESS_VERIFICATION_STATES.VERIFIED && <p><strong>{verification.identificadorFiscalTipo || form.identificadorFiscalTipo}: {formatFiscalIdentifierForDisplay(form.paisCodigo, verification.identificadorFiscalValor || form.identificadorFiscalValor)}</strong> · ✓ Verificado</p>}
       {verification.estado === BUSINESS_VERIFICATION_STATES.REJECTED && <p><strong>Motivo:</strong> {verification.motivoRechazo || "La plataforma rechazó la solicitud."}</p>}
       {!canRequest && <p className="settings-verification-help">Solo el propietario puede solicitar verificación. Otros perfiles autorizados pueden consultar el estado.</p>}
       {canRequest && !requestBlocked && <Button type="button" icon={ShieldCheck} onClick={() => { setDialogOpen(true); setError(""); }}>Solicitar verificación</Button>}
@@ -1017,25 +1020,19 @@ function BusinessVerificationSection({
       <SettingsField
         label="Identificador fiscal declarado"
         required
+        error={fiscalIdError}
         hint={`Ingresa el ${
           form.identificadorFiscalTipo || "identificador"
         } que será revisado.`}
         wide
       >
-        <input
+        <FiscalIdInput
+          countryCode={form.paisCodigo}
           value={form.identificadorFiscalValor}
-          maxLength={form.paisCodigo === "CL" ? 12 : 20}
+          maxLength={20}
           placeholder={countryCopy.declaredFiscalIdExample || undefined}
-          onChange={(event) =>
-            update("identificadorFiscalValor", event.target.value)
-          }
-          onBlur={() =>
-            form.paisCodigo === "CL" &&
-            update(
-              "identificadorFiscalValor",
-              formatRutInput(form.identificadorFiscalValor)
-            )
-          }
+          onChange={(value) => update("identificadorFiscalValor", value)}
+          onBlur={() => setFiscalIdTouched(true)}
         />
       </SettingsField>
 
@@ -1211,9 +1208,6 @@ function InventorySection({ businessId, canEdit }) {
   }, [businessId]);
   const submit = async (event) => {
     event.preventDefault();
-    if (!Number.isInteger(Number(form.umbralStockBajo)) || Number(form.umbralStockBajo) < 0) {
-      setError("Ingresa un umbral entero mayor o igual a cero."); return;
-    }
     setSaving(true); setError(""); setSuccess("");
     try {
       setForm(await saveBusinessSettings(businessId, "inventario", { ...form, umbralStockBajo: Number(form.umbralStockBajo) }));
@@ -1222,18 +1216,11 @@ function InventorySection({ businessId, canEdit }) {
     finally { setSaving(false); }
   };
   return (
-    <SectionFrame title="Inventario" description="Controla alertas y el comportamiento del stock del negocio activo.">
+    <SectionFrame title="Inventario" description="Controla el comportamiento del stock del negocio activo. La alerta de stock bajo se define en el stock mínimo de cada producto.">
       {loading ? <LoadingState variant="section" label="Cargando preferencias..." /> : (
         <form onSubmit={submit}>
           <fieldset className="settings-fieldset settings-card settings-toggle-list" disabled={!canEdit || saving}>
             <legend className="sr-only">Preferencias de inventario</legend>
-            <label className="settings-toggle-row">
-              <span><AppIcon icon={BellRing} size={20} /><span><strong>Alertas de stock bajo</strong><small>Avisa cuando un producto alcanza el umbral configurado.</small></span></span>
-              <input type="checkbox" role="switch" checked={form.alertasStockBajo} onChange={(event) => setForm({ ...form, alertasStockBajo: event.target.checked })} />
-            </label>
-            <SettingsField label="Umbral general de stock bajo" hint="La alerta se genera cuando el stock llega a este nivel o baja de él. Si el producto tiene un mínimo individual, ese valor tiene prioridad.">
-              <input type="number" min="0" step="1" value={form.umbralStockBajo} disabled={!form.alertasStockBajo || !canEdit || saving} onChange={(event) => setForm({ ...form, umbralStockBajo: event.target.value })} />
-            </SettingsField>
             <label className="settings-toggle-row">
               <span><AppIcon icon={PackageCheck} size={20} /><span><strong>Permitir stock negativo</strong><small>Al activarlo, las operaciones pueden dejar existencias bajo cero. Si está desactivado, ValoraCloud las bloquea.</small></span></span>
               <input type="checkbox" role="switch" checked={form.permitirStockNegativo} onChange={(event) => setForm({ ...form, permitirStockNegativo: event.target.checked })} />

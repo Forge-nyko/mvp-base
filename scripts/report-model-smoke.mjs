@@ -248,15 +248,16 @@ const inventoryMetrics = getInventoryMetrics([
 ]);
 assert.equal(inventoryMetrics.activeProducts.length, 2);
 assert.equal(inventoryMetrics.lowStockProducts.length, 1);
-// Regla única de stock bajo (inventoryLowStock.mjs): mínimo 0 y stock 0 ya
-// no cuenta por su mínimo; sí por el umbral general si está activo.
+// Regla única de stock bajo (inventoryLowStock.mjs): solo con mínimo > 0 y 0 < stock <= mínimo. Mínimo 0 no alerta
+// (aunque haya poco stock) y stock 0 es «Sin stock», no stock bajo. No hay umbral general.
 const zeroMinimumInventory = [
   {id: "z0", tipoItem: "producto", estado: "activo", stock: 0, stockMinimo: 0, costoBase: 10},
   {id: "z4", tipoItem: "producto", estado: "activo", stock: 4, stockMinimo: 0, costoBase: 10},
+  {id: "o5", tipoItem: "producto", estado: "activo", stock: 0, stockMinimo: 5, costoBase: 10},
+  {id: "l4", tipoItem: "producto", estado: "activo", stock: 4, stockMinimo: 5, costoBase: 10},
 ];
-assert.deepEqual(getInventoryMetrics(zeroMinimumInventory).lowStockProducts, []);
-assert.deepEqual(getInventoryMetrics(zeroMinimumInventory, {lowStockSettings: {alertasStockBajo: false, umbralStockBajo: 5}}).lowStockProducts, []);
-assert.deepEqual(getInventoryMetrics(zeroMinimumInventory, {lowStockSettings: {alertasStockBajo: true, umbralStockBajo: 5}}).lowStockProducts.map(({id}) => id), ["z0", "z4"]);
+assert.deepEqual(getInventoryMetrics(zeroMinimumInventory).lowStockProducts.map(({id}) => id), ["l4"]);
+assert.deepEqual(getInventoryMetrics(zeroMinimumInventory, {lowStockSettings: {alertasStockBajo: true, umbralStockBajo: 5}}).lowStockProducts.map(({id}) => id), ["l4"], "un umbral general heredado ya no genera alertas");
 assert.equal(inventoryMetrics.coverage, 50);
 assert.equal(inventoryMetrics.inventoryValue, null);
 
@@ -1628,13 +1629,15 @@ console.log("OK reportes (formato compacto): una sola formatCompactMoney con suf
     assert.doesNotMatch(single, /<canvas|financial-chart|role="img"/);
     assert.ok(chart([month("2026-09", 200, -300)]).includes("Ganancia de septiembre de 2026: <strong>-$100</strong> (productos $200, proyectos -$300)"), "los negativos llevan el signo delante (formatReportMoney)");
     assert.ok(chart([month("2026-09", 0, 0)]).includes("<strong>$0</strong> (productos $0, proyectos $0)"), "un mes sin movimiento también va en texto");
-    // Pérdida con signo delante: helper local de Reportes; formatMoney compartido no cambia.
+    // Pérdida con signo delante: el formateador común (formatMoney) ya lo da en todas las pantallas; formatReportMoney es solo su alias histórico.
     const {formatReportMoney} = await chartsVite.ssrLoadModule("/src/utils/formatReportMoney.js");
     assert.equal(formatReportMoney(-100, "CLP", "es-CL"), "-$100");
     assert.equal(formatReportMoney(100, "CLP", "es-CL"), "$100");
     assert.equal(formatReportMoney(-0.2, "CLP", "es-CL"), "$0", "lo que redondea a cero no lleva signo");
     assert.equal(formatReportMoney(-1500.5, "USD", "es-CL").replace(/\s/g, " "), "-US$1.500,50");
-    assert.equal(new Intl.NumberFormat("es-CL", {style: "currency", currency: "CLP"}).format(-100), "$-100", "formatMoney (Intl) conserva su salida: el cambio es solo local");
+    const {formatMoney: sharedFormatMoney} = await chartsVite.ssrLoadModule("/src/utils/formatters.js");
+    assert.equal(sharedFormatMoney(-100, "CLP", "es-CL"), "-$100", "el formateador común también pone el signo antes del símbolo");
+    assert.equal(formatReportMoney(-100, "CLP", "es-CL"), sharedFormatMoney(-100, "CLP", "es-CL"));
     assert.match(monthlyChartSource, /import \{formatReportMoney\} from "\.\.\/\.\.\/utils\/formatReportMoney";/);
     assert.match(monthlyViewSource, /import \{formatReportMoney\} from "\.\.\/\.\.\/\.\.\/utils\/formatReportMoney";/);
     assert.doesNotMatch(monthlyViewSource, /\bformatMoney\(/, "el resumen mensual formatea con formatReportMoney");
@@ -1933,7 +1936,7 @@ console.log("OK reportes (ganancia visual, bloque 1): barra de productos, por qu
     assert.doesNotMatch(renderHero([heroGroup({profit: 16616, pct: 20, revenue: 83089, cost: 66473, margin: 16616})]), />Parcial</);
     // Pérdida: cifra en rojo con su signo, margen negativo en texto, barra toda costo con remate y leyenda de pérdida.
     const loss = renderHero([heroGroup({profit: -200, pct: -20, revenue: 1000, cost: 1200, margin: -200})]);
-    assert.ok(loss.includes("reports-profit-hero__amount--down") && loss.includes("$-200") && loss.includes("-20 %"));
+    assert.ok(loss.includes("reports-profit-hero__amount--down") && loss.includes("-$200") && !loss.includes("$-200") && loss.includes("-20 %"));
     assert.ok(loss.includes("reports-products-bar__loss") && loss.includes("Pérdida de productos · 20 %") && loss.includes("Costo de lo vendido · 120 %"));
     assert.ok(!loss.includes("reports-products-bar__segment--profit"), "no hay tramo de ganancia");
     // Sin ventas de productos (o sin ningún tramo): la barra no se dibuja y la cifra sigue.

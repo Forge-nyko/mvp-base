@@ -200,7 +200,7 @@ export default function VeterinaryOffice({businessId, countryCode, scope, pane =
         </>
       )}
       {data && pane === "summary" && <VeterinarySummary appointments={data.citas} patients={data.pacientes}
-        patientCount={data.resumen.pacientes} appointmentCount={data.resumen.citas} attentionCount={data.resumen.atenciones}
+        attentions={data.ordenes} reception
         serviceCount={data.resumen.servicios} pharmacyCount={data.resumen.productosFarmacia} patientsPath={patientPath} />}
       {data && pane === "agenda" && <VeterinaryOfficeSecretaryAgenda businessId={businessId} mode={mode}
         appointments={data.citas} patients={data.pacientes} professionals={data.profesionales}

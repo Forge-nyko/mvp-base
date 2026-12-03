@@ -76,12 +76,12 @@
       "note": "Mismo color de la paleta de documento impreso (#5f6b7c); excepción documentada."
     },
     "src/features/quotes/public-quote.css": {
-      "color": 14,
+      "color": 17,
       "radius": 0,
       "shadow": 0,
       "duration": 0,
       "category": "mixed",
-      "note": "1 rgb() de acento sin registrar (deuda, bajo volumen, no priorizado). +13 (etapa 5, paso 2): esta página la ve un tercero externo sin sesión y debe verse igual sin importar el tema del sistema (como un documento formal); se fijan en .public-proposal, dentro de @media (prefers-color-scheme: dark), los mismos 13 valores claros que tokens.css ya define, para que no hereden el modo oscuro de la fundación (:root único). No se puede usar var() para evitarlos: sería una referencia cíclica dentro de la misma regla que redefine esas variables."
+      "note": "1 rgb() de acento sin registrar (deuda, bajo volumen, no priorizado). +13 (etapa 5, paso 2): esta página la ve un tercero externo sin sesión y debe verse igual sin importar el tema del sistema (como un documento formal); se fijan en .public-proposal, dentro de @media (prefers-color-scheme: dark), los mismos 13 valores claros que tokens.css ya define, para que no hereden el modo oscuro de la fundación (:root único). No se puede usar var() para evitarlos: sería una referencia cíclica dentro de la misma regla que redefine esas variables. +3: los diálogos Aceptar/Rechazar se montan en un portal fuera de .public-proposal; se fija el mismo tema claro también en .public-proposal-dialog-layer, con los 3 valores claros extra que el diálogo y el Button usan (--color-surface-subtle, --color-border-default, --color-focus)."
     },
     "src/features/quotes/quote-workspace.css": {
       "color": 0,

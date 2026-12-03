@@ -110,6 +110,13 @@ try {
   await assert.rejects(saveBox("   "), {code: "invalid-argument"});
   await assert.rejects(saveBox("Box sin permisos", veterinarian.uid), {code: "permission-denied"});
   await assert.rejects(saveBox("Box sin permisos", outsider.uid), {code: "permission-denied"});
+  // Solo OWNER y ADMIN administran boxes (igual que la interfaz y firestore.rules): un rol operativo, un MEMBER con
+  // perfil de otro módulo y un MEMBER sin perfil quedan fuera, aunque el negocio tenga Veterinaria habilitada.
+  const plainMember = await admin.auth().createUser({displayName: "Miembro sin perfil"});
+  await membership(plainMember, "MEMBER");
+  await assert.rejects(saveBox("Box sin permisos", technician.uid), {code: "permission-denied"});
+  await assert.rejects(saveBox("Box sin permisos", plainMember.uid), {code: "permission-denied"});
+  await assert.rejects(saveBox("Box sin permisos", otherVeterinarian.uid), {code: "permission-denied"});
   const surgeryBox = doc(clientDb, "negocios", businessId, "boxesVeterinarios", surgeryBoxId);
   assert.equal((await getDoc(surgeryBox)).get("nombre"), "Box Cirugía");
   const boxesQuery = (client, company) => query(collection(client, "negocios", company, "boxesVeterinarios"), where("negocioId", "==", company));
