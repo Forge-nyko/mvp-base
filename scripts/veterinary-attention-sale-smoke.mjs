@@ -21,6 +21,7 @@ const {requireOperationalBusinessAccess} = require("../functions/businessOnboard
 const {confirmarVentaHandler, crearVentaHandler} = require("../functions/salePersistence");
 const {guardarAtencionVeterinariaHandler} = require("../functions/veterinaryAttentionPersistence");
 const {guardarBoxVeterinarioHandler} = require("../functions/veterinaryBoxPersistence");
+const {operarRecepcionVeterinariaHandler} = require("../functions/veterinaryOffice");
 const adminApp = admin.initializeApp({projectId});
 const db = admin.firestore();
 const app = initializeApp({projectId, apiKey: "demo-key"});
@@ -39,6 +40,7 @@ const dependencies = {
 try {
   const owner = await admin.auth().createUser({displayName: "Propietario de prueba"});
   const otherVet = await admin.auth().createUser({displayName: "Otra veterinaria de prueba"});
+  const secretary = await admin.auth().createUser({displayName: "Secretaría de prueba"});
   const {user: veterinarian} = await signInAnonymously(auth);
   const businessId = "venta-veterinaria-" + randomUUID();
   const business = db.doc("negocios/" + businessId);
@@ -64,11 +66,15 @@ try {
       modulosHabilitados: ["veterinaria"],
     }),
     member(owner.uid, "OWNER"),
+    member(secretary.uid, "MEMBER", {profileId: "perfil-secretaria"}),
     member(veterinarian.uid, "MEMBER", {profileId}),
     member(otherVet.uid, "MEMBER", {profileId}),
     db.doc("usuarios/" + veterinarian.uid + "/cuenta/perfil").set({nombres: "Veterinaria", apellidos: "de prueba"}),
     business.collection("perfilesEmpleados").doc(profileId).set({
       nombre: "Veterinario", negocioId: businessId, estado: "activo", modulos: ["veterinaria_asignada"],
+    }),
+    business.collection("perfilesEmpleados").doc("perfil-secretaria").set({
+      nombre: "Secretaría", negocioId: businessId, estado: "activo", modulos: ["veterinaria_recepcion"],
     }),
     business.collection("clientes").doc(tutorId).set({
       clienteId: tutorId, negocioId: businessId, estado: "activo", tipoCliente: "persona",
@@ -105,6 +111,9 @@ try {
   };
   const confirm = (ventaId, requestId, uid = owner.uid) => confirmarVentaHandler({
     auth: {uid}, data: {businessId, ventaId, requestId},
+  }, dependencies);
+  const cashier = (operacion, data = {}, uid = secretary.uid) => operarRecepcionVeterinariaHandler({
+    auth: {uid}, data: {businessId, operacion, ...data},
   }, dependencies);
   const movements = (ventaId) => business.collection("movimientosInventario").where("ventaId", "==", ventaId).get();
 
@@ -149,6 +158,14 @@ try {
   assert.equal((await medication.get()).get("stock"), 10);
   assert.equal((await movements(sale.id)).size, 0);
   await assert.rejects(getDoc(doc(clientDb, sale.ref.path)), {code: "permission-denied"});
+  const {ventas: cashierSales} = await cashier("listarVentas");
+  assert.deepEqual(cashierSales.map(({id, origen, estado}) => ({id, origen, estado})), [
+    {id: sale.id, origen: "atencion", estado: "borrador"},
+  ]);
+  const {venta: cashierDetail} = await cashier("consultarVenta", {ventaId: sale.id});
+  assert.equal(cashierDetail.clienteSnapshot.nombreRazonSocial, "Tutor de prueba");
+  assert.equal(cashierDetail.items.length, 2);
+  assert.doesNotMatch(JSON.stringify(cashierDetail), /privado de prueba|tutor@example.test|atencionId|costo|inventarioSnapshot/);
 
   await handle("cerrar", orderId, billableClinical);
   assert.equal((await attentions.doc(orderId).get()).get("ventaId"), sale.id);
@@ -166,9 +183,12 @@ try {
   }, dependencies);
   await assert.rejects(manualSale(1, "creacion-no-autorizada", veterinarian.uid), {code: "permission-denied"});
   await assert.rejects(confirm(sale.id, "confirmacion-no-autorizada", veterinarian.uid), {code: "permission-denied"});
-  assert.equal((await confirm(sale.id, "confirmacion-vet-1")).venta.estado, "confirmada");
-  assert.equal((await confirm(sale.id, "confirmacion-vet-1")).idempotent, true);
+  await assert.rejects(confirm(sale.id, "confirmacion-core-secretaria", secretary.uid), {code: "permission-denied"});
+  const confirmAtDesk = (ventaId, requestId) => cashier("confirmarVenta", {ventaId, requestId});
+  assert.equal((await confirmAtDesk(sale.id, "confirmacion-vet-1")).venta.estado, "confirmada");
+  assert.equal((await confirmAtDesk(sale.id, "confirmacion-vet-1")).idempotent, true);
   assert.equal((await confirm(sale.id, "confirmacion-vet-2")).idempotent, true);
+  assert.equal((await sales.doc(sale.id).get()).get("confirmadoPorUid"), secretary.uid);
   assert.deepEqual(
     [(await medication.get()).get("stock"), (await medication.get()).get("valorInventario")],
     [7, 24500],
@@ -187,8 +207,9 @@ try {
   const insufficient = (await attentions.doc(insufficientOrderId).get()).get("ventaId");
   assert.ok(insufficient);
   const interveningSale = await manualSale(1, "venta-intermedia");
+  await assert.rejects(confirmAtDesk(interveningSale.venta.id, "confirmacion-intermedia-caja"), {code: "not-found"});
   await confirm(interveningSale.venta.id, "confirmacion-intermedia");
-  await assert.rejects(confirm(insufficient, "confirmacion-stock-insuficiente"), {
+  await assert.rejects(confirmAtDesk(insufficient, "confirmacion-stock-insuficiente"), {
     code: "failed-precondition", message: /Stock insuficiente/,
   });
   assert.equal((await sales.doc(insufficient).get()).get("estado"), "borrador");
@@ -196,6 +217,14 @@ try {
   const remaining = await medication.get();
   assert.deepEqual([remaining.get("stock"), remaining.get("valorInventario")], [6, 21000]);
   assert.equal((await movements(insufficient)).size, 0);
+  await medication.update({stock: 7, valorInventario: 24500});
+  const concurrent = await Promise.all([
+    confirmAtDesk(insufficient, "confirmacion-stock-insuficiente"),
+    confirm(insufficient, "confirmacion-propietario-concurrente"),
+  ]);
+  assert.deepEqual(concurrent.map(({idempotent}) => idempotent).sort(), [false, true]);
+  assert.equal((await medication.get()).get("stock"), 0);
+  assert.equal((await movements(insufficient)).size, 1);
   console.log("VETERINARY_ATTENTION_SALE_SMOKE_OK");
 } finally {
   await terminate(clientDb);
