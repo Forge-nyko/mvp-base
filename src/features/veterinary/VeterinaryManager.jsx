@@ -33,7 +33,6 @@ import {
 function VeterinaryManager({
   businessId,
 }) {
-  const navigate = useNavigate();
   const [
     inventoryItems,
     setInventoryItems,
@@ -269,7 +268,18 @@ function VeterinaryManager({
     );
   }
 
+  return <VeterinarySummary appointments={appointments} patients={patients}
+    loading={loadingVeterinaryData || loadingInventory} error={veterinaryDataError} inventoryError={inventoryError}
+    attentionCount={attentions.filter(({estado}) => estado === "en_atencion" || estado === "finalizada").length}
+    serviceCount={veterinaryServices.length} pharmacyCount={pharmacyProducts.length} />;
+}
 
+export function VeterinarySummary({
+  appointments, patients, loading = false, error = "", inventoryError = "",
+  patientCount = patients.length, appointmentCount = appointments.length, attentionCount, serviceCount, pharmacyCount,
+  patientsPath = "/clinica-veterinaria/pacientes", newPatientPath = patientsPath + "/nuevo",
+}) {
+  const navigate = useNavigate();
   return (
     <section className="erp-page">
       <ModuleHeader
@@ -279,7 +289,7 @@ function VeterinaryManager({
         description="Consulta los pacientes, las citas y las atenciones de tu clínica."
         actions={
           <>
-            <Button type="button" icon={PawPrint} onClick={() => navigate("/clinica-veterinaria/pacientes")}>Ver pacientes</Button>
+            <Button type="button" icon={PawPrint} onClick={() => navigate(patientsPath)}>Ver pacientes</Button>
             <Button type="button" icon={CalendarDays} variant="secondary" onClick={() => navigate("/clinica-veterinaria/agenda")}>Ver agenda</Button>
             <Button type="button" icon={ClipboardList} variant="secondary"
               onClick={() => navigate("/clinica-veterinaria/ordenes")}>Ver órdenes de atención</Button>
@@ -288,27 +298,27 @@ function VeterinaryManager({
       />
 
 
-      {loadingVeterinaryData || loadingInventory ? (
+      {loading ? (
         <LoadingState variant="section" label="Cargando Clínica Veterinaria..." />
       ) : (
         <>
-          {!veterinaryDataError && <VeterinaryDailyAppointments appointments={appointments} patients={patients} />}
-          {veterinaryDataError ? (
+          {!error && <VeterinaryDailyAppointments appointments={appointments} patients={patients} />}
+          {error ? (
             <div className="erp-empty-state" role="alert">
-              {veterinaryDataError}
+              {error}
             </div>
-          ) : patients.length === 0 ? (
+          ) : patientCount === 0 ? (
             <EmptyState
-              action={{ label: "Registrar paciente", icon: Plus, onClick: () => navigate("/clinica-veterinaria/pacientes/nuevo") }}
+              action={{ label: "Registrar paciente", icon: Plus, onClick: () => navigate(newPatientPath) }}
               description="Registra al primer paciente de la clínica para comenzar su atención."
               icon={PawPrint}
               title="Aún no hay pacientes"
             />
           ) : (
             <VeterinaryCounts label="Actividad clínica" counts={[
-              ["Pacientes", patients.length],
-              ["Citas", appointments.length],
-              ["Atenciones", attentions.filter(({estado}) => estado === "en_atencion" || estado === "finalizada").length],
+              ["Pacientes", patientCount],
+              ["Citas", appointmentCount],
+              ["Atenciones", attentionCount],
             ]} />
           )}
 
@@ -320,8 +330,8 @@ function VeterinaryManager({
             <section className="erp-panel">
               <h2 className="erp-panel-title">Servicios y farmacia</h2>
               <VeterinaryCounts label="Disponibilidad en el inventario" counts={[
-                ["Servicios disponibles", veterinaryServices.length],
-                ["Productos de farmacia", pharmacyProducts.length],
+                ["Servicios disponibles", serviceCount],
+                ["Productos de farmacia", pharmacyCount],
               ]} />
             </section>
           )}

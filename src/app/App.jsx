@@ -29,6 +29,7 @@ import InitialBusinessActivationPage from "../pages/InitialBusinessActivationPag
 import PricingPage from "../pages/PricingPage";
 import QuoteHistoryPage from "../pages/QuoteHistoryPage";
 import PublicQuoteProposalPage from "../pages/PublicQuoteProposalPage";
+import VeterinaryPublicBookingPage from "../features/veterinary/publicBooking/VeterinaryPublicBookingPage";
 import LegalDocumentPage from "../features/legal/LegalDocumentPage";
 import LegalAcceptancePage from "../features/legal/LegalAcceptancePage";
 import BusinessWaitingPage from "../features/auth/BusinessWaitingPage";
@@ -83,6 +84,7 @@ import {
   getBusinessPathOptions,
   isKnownBusinessPath,
   getDefaultBusinessPath,
+  getVeterinaryProfileScope,
   hasBusinessPermission,
 } from "../domain/rbac.mjs";
 import {getPlatformAccess} from "../services/platformAdminService";
@@ -182,6 +184,14 @@ function AppRoutes({
       <Routes>
         <Route path="/propuesta/:token" element={<PublicQuoteProposalPage />} />
         <Route path="*" element={<PublicQuoteProposalPage />} />
+      </Routes>
+    );
+  }
+
+  if (/^\/agenda-veterinaria\/[^/]+\/?$/.test(location.pathname)) {
+    return (
+      <Routes>
+        <Route path="/agenda-veterinaria/:token" element={<VeterinaryPublicBookingPage />} />
       </Routes>
     );
   }
@@ -311,6 +321,7 @@ function AppRoutes({
   const businessId = activeBusiness?.id;
   const role = activeBusiness?.role;
   const businessPathOptions = getBusinessPathOptions(activeBusiness);
+  const veterinaryProfileScope = getVeterinaryProfileScope(activeBusiness);
   const safeLanding = canBusinessOperate(activeBusiness)
     ? getDefaultBusinessPath(activeBusiness, businessPathOptions)
     : "/empresa?seccion=verificacion";
@@ -413,6 +424,7 @@ function AppRoutes({
             <EmployeesPage
               key={businessId}
               businessId={businessId}
+              businessVerified={canBusinessOperate(activeBusiness)}
               currentUserUid={usuario?.uid}
               enabledModules={businessPathOptions.enabledModules}
               role={activeBusiness?.role}
@@ -511,8 +523,8 @@ function AppRoutes({
               businessId={businessId}
               countryCode={activeBusiness?.paisCodigo}
               role={activeBusiness?.role}
-              professionalUid={activeBusiness?.role === "MEMBER" && activeBusiness?.profileId &&
-                hasBusinessPermission(activeBusiness, BUSINESS_PERMISSIONS.VETERINARIA_READ) ? usuario.uid : undefined}
+              professionalUid={veterinaryProfileScope === "asignado" ? usuario.uid : undefined}
+              staffScope={veterinaryProfileScope === "asignado" ? undefined : veterinaryProfileScope}
             />
           }
         />

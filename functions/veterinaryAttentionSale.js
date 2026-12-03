@@ -116,4 +116,4 @@ async function deliverVeterinarySale({db, FieldValue, HttpsError, businessId, at
   }
 }
 
-module.exports = {deliverVeterinarySale, stageVeterinarySale, VETERINARY_SALE_INTENTS};
+module.exports = {deliverVeterinarySale, requestIdForAttention, stageVeterinarySale, VETERINARY_SALE_INTENTS};

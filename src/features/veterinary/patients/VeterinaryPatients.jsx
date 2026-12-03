@@ -1,9 +1,8 @@
 import React, {useEffect, useRef, useState} from "react";
-import {ArrowLeft, PawPrint, Plus, Search} from "lucide-react";
+import {ArrowLeft, PawPrint} from "lucide-react";
 import {Link, useNavigate, useParams} from "react-router-dom";
 import AppIcon from "../../../components/ui/AppIcon";
 import Button from "../../../components/ui/Button";
-import EmptyState from "../../../components/ui/EmptyState";
 import LoadingState from "../../../components/ui/LoadingState";
 import ModuleHeader from "../../../components/ui/ModuleHeader";
 import {crearCliente, listarClientes} from "../../../services/clientService";
@@ -21,6 +20,7 @@ import MicrochipScanner from "./MicrochipScanner";
 import PatientDetail from "./PatientDetail";
 import PatientSearchField from "./PatientSearchField";
 import VeterinaryPatientDirectory from "./VeterinaryPatientDirectory";
+import VeterinaryPatientList from "./VeterinaryPatientList";
 import VeterinaryPatientPhotoField from "./VeterinaryPatientPhotoField";
 import {getPatientBreedOptions, PATIENT_SEX_OPTIONS, PATIENT_SPECIES_OPTIONS} from "./patientFormOptions.mjs";
 import VeterinaryField from "../VeterinaryField";
@@ -84,8 +84,14 @@ function PatientSelectField({name, label, value = "", options, placeholder, onCh
   );
 }
 
-function PatientForm({businessId, countryCode, patient, tutors, onTutorCreated}) {
-  const navigate = useNavigate();
+function saveManagedPatient(businessId, {pacienteId, paciente, operacion, requestId, version, fotoPerfil}) {
+  return guardarPacienteVeterinario(businessId, pacienteId, paciente, operacion, requestId, version, fotoPerfil);
+}
+
+export function PatientForm({
+  businessId, countryCode, patient, tutors, createTutor = crearCliente, savePatient = saveManagedPatient,
+  onTutorCreated, onSaved,
+}) {
   const [form, setForm] = useState(() => patient ?? {});
   const [stepIndex, setStepIndex] = useState(0);
   const [photo, setPhoto] = useState(undefined);
@@ -141,9 +147,9 @@ function PatientForm({businessId, countryCode, patient, tutors, onTutorCreated})
   const setField = ({target: {name, value}}) => setPatientValue(name, value);
 
   async function registerTutor(payload) {
-    const client = await crearCliente(businessId, payload);
+    const client = await createTutor(businessId, payload);
     const tutor = {...client, id: client.clienteId};
-    onTutorCreated(tutor);
+    onTutorCreated?.(tutor);
     setForm((current) => ({...current, tutorClienteId: tutor.id}));
     setFieldErrors((current) => ({...current, tutorClienteId: undefined}));
   }
@@ -180,13 +186,25 @@ function PatientForm({businessId, countryCode, patient, tutors, onTutorCreated})
       if (pendingWrite.current?.fingerprint !== fingerprint) {
         pendingWrite.current = {fingerprint, requestId: crypto.randomUUID()};
       }
-      const id = await guardarPacienteVeterinario(
-        businessId, patientId ?? newId, payload, patient ? "editar" : "crear",
-        pendingWrite.current.requestId, patient ? version : undefined, fotoPerfil
-      );
-      navigate(patientPath(id), {replace: true});
+      const id = await savePatient(businessId, {
+        pacienteId: patientId ?? newId,
+        paciente: payload,
+        operacion: patient ? "editar" : "crear",
+        requestId: pendingWrite.current.requestId,
+        version: patient ? version : undefined,
+        fotoPerfil,
+      });
+      onSaved(id);
     } catch (failure) {
       const code = String(failure?.code ?? "").replace(/^functions\//, "");
+      const serverFields = failure?.details ?? failure?.fieldErrors;
+      const serverStep = patientFormSteps.findIndex(({fields}) => fields.some((name) => typeof serverFields?.[name] === "string"));
+      if (serverStep !== -1) {
+        const invalidFields = patientFormSteps[serverStep].fields.filter((name) => typeof serverFields[name] === "string");
+        setFieldErrors(Object.fromEntries(invalidFields.map((name) => [name, serverFields[name]])));
+        goToStep(serverStep, invalidFields[0]);
+        return;
+      }
       setError(
         ["veterinary-patient/invalid-data", "invalid-argument", "failed-precondition", "not-found", "already-exists", "aborted"].includes(code)
           ? failure.message
@@ -200,7 +218,7 @@ function PatientForm({businessId, countryCode, patient, tutors, onTutorCreated})
   }
 
   return (
-    <section className="erp-panel">
+    <section className="erp-panel veterinary-patient-form">
       <h1>{patient ? "Editar paciente" : "Nuevo paciente"}</h1>
       <form ref={formRef} className="erp-form" onSubmit={submitStep} noValidate>
         <PatientFormProgress stepIndex={stepIndex} />
@@ -313,6 +331,7 @@ function HistoryPhotos({attention, businessId}) {
 
 export function AssignedVeterinaryPatient({businessId, professionalUid}) {
   const {pacienteId} = useParams();
+  const navigate = useNavigate();
   const [result, setResult] = useState(null);
 
   useEffect(() => {
@@ -339,7 +358,7 @@ export function AssignedVeterinaryPatient({businessId, professionalUid}) {
           : current.error ? <p className="erp-empty-state" role="alert">{current.error}</p>
             : patients.length === 0 ? <p className="erp-empty-state">Aún no tienes pacientes asignados.</p>
               : <section className="erp-panel">
-                <VeterinaryPatientDirectory businessId={businessId} assignedOnly patientPath={patientPath}
+                <VeterinaryPatientDirectory businessId={businessId} assignedOnly onOpenPatient={(id) => navigate(patientPath(id))}
                   patients={[...patients].sort((left, right) => left.nombre.localeCompare(right.nombre, "es"))} />
               </section>}
       </section>
@@ -409,13 +428,8 @@ export default function VeterinaryPatients({businessId, countryCode, mode}) {
   const patient = patients.find((item) => item.id === pacienteId);
   const tutorById = new Map(tutors.map((tutor) => [tutor.id, tutor]));
   const getTutor = (item) => tutorById.get(item.tutorClienteId);
-  const query = search.trim().toLocaleLowerCase("es-CL");
-  const visiblePatients = patients
-    .filter((item) => [item.nombre, item.especie, item.microchip, getTutor(item)?.nombreRazonSocial].some(
-      (value) => String(value ?? "").toLocaleLowerCase("es-CL").includes(query)
-    ))
-    .sort((a, b) => String(a.nombre ?? "").localeCompare(String(b.nombre ?? ""), "es-CL"));
   const registerPatient = () => navigate(patientListPath + "/nuevo");
+  const showSavedPatient = (id) => navigate(patientPath(id), {replace: true});
 
   return (
     <div className="erp-page">
@@ -426,48 +440,12 @@ export default function VeterinaryPatients({businessId, countryCode, mode}) {
           </Button>
         </nav>
       )}
-      {mode === "list" && (
-        <>
-          <ModuleHeader
-            className="veterinary-module-header"
-            actions={<Button type="button" icon={Plus} onClick={registerPatient}>Registrar paciente</Button>}
-            description="Registra y consulta las fichas de los pacientes de tu clínica."
-            hasData={patients.length > 0}
-            icon={PawPrint}
-            title="Pacientes"
-          />
-          {patients.length === 0 ? (
-            <EmptyState
-              action={{label: "Registrar paciente", icon: Plus, onClick: registerPatient}}
-              description="Crea la ficha del primer paciente y asóciala a su tutor."
-              icon={PawPrint}
-              title="Aún no hay pacientes"
-            />
-          ) : (
-            <section className="erp-panel veterinary-list-panel">
-              <label className="erp-field">
-                <span className="erp-field__label">Buscar pacientes</span>
-                <span className="veterinary-search-control">
-                  <AppIcon icon={Search} />
-                  <input
-                    className="erp-control"
-                    type="search"
-                    placeholder="Nombre, especie, tutor o microchip"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                </span>
-              </label>
-              {visiblePatients.length ? (
-                <VeterinaryPatientDirectory businessId={businessId} patients={visiblePatients}
-                  getTutor={getTutor} patientPath={patientPath} />
-              ) : <p className="erp-empty-state">No se encontraron coincidencias.</p>}
-            </section>
-          )}
-        </>
-      )}
-      {mode === "new" && <PatientForm key="nuevo" businessId={businessId} countryCode={countryCode} tutors={tutors} onTutorCreated={addTutor} />}
-      {mode === "edit" && patient && <PatientForm key={patient.id} businessId={businessId} countryCode={countryCode} patient={patient} tutors={tutors} onTutorCreated={addTutor} />}
+      {mode === "list" && <VeterinaryPatientList businessId={businessId} countryCode={countryCode} patients={patients} getTutor={getTutor}
+        search={search} onSearchChange={setSearch} onRegister={registerPatient} onOpenPatient={(id) => navigate(patientPath(id))} />}
+      {mode === "new" && <PatientForm key="nuevo" businessId={businessId} countryCode={countryCode}
+        tutors={tutors} onTutorCreated={addTutor} onSaved={showSavedPatient} />}
+      {mode === "edit" && patient && <PatientForm key={patient.id} businessId={businessId} countryCode={countryCode}
+        patient={patient} tutors={tutors} onTutorCreated={addTutor} onSaved={showSavedPatient} />}
       {mode === "edit" && !patient && <p className="erp-empty-state">Paciente no encontrado.</p>}
       {mode === "detail" && (
         <PatientDetail businessId={businessId} patient={patient} tutor={patient ? getTutor(patient) : null}
