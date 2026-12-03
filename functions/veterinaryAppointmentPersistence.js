@@ -437,7 +437,7 @@ async function guardarCitaVeterinariaHandler(request, {
     }
     enqueueVeterinaryAppointmentNotices(tx, businessRef, {citaId: id, previous: existing, appointment: update, now: requestedAt});
     writeAppointmentSlot(tx, booking.nextSlot, id, {oldSlot, snapshots: byPath});
-    publicApproval?.complete(tx, audit);
+    publicApproval?.complete(tx, audit, byPath);
     return {citaId: id};
   });
 }

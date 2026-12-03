@@ -24,7 +24,7 @@ export const VETERINARY_EMPLOYEE_PRESETS = Object.freeze([
     modulos: Object.freeze([VETERINARY_PROFILE_MODULES.asignado]),
   }),
   Object.freeze({
-    nombre: "Secretaría",
+    nombre: "Recepción veterinaria",
     descripcion: "Registra pacientes y tutores, consulta boxes, organiza la agenda y confirma ventas de atenciones y ventas directas propias.",
     modulos: Object.freeze([VETERINARY_PROFILE_MODULES.secretaria]),
   }),

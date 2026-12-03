@@ -9,7 +9,8 @@ const {assertBusinessModuleEnabled} = require("./moduleAccess");
 const VETERINARY_PROFILES = Object.freeze([
   {
     id: "vet_preset_secretaria",
-    nombre: "Secretaría",
+    nombre: "Recepción veterinaria",
+    nombreAnterior: "Secretaría",
     descripcion: "Registra pacientes y tutores, organiza la agenda, consulta boxes y confirma ventas de atenciones y ventas directas propias.",
     modulo: "veterinaria_recepcion",
   },
@@ -25,9 +26,13 @@ const VETERINARY_PROFILES = Object.freeze([
 const normalizedName = (name) => String(name || "").trim().replace(/\s+/g, " ").toLocaleLowerCase("es");
 const profileNameKey = (name) => createHash("sha256").update(normalizedName(name)).digest("hex");
 
-function profileCandidate(businessRef, preset, idIndex = 0, nameIndex = 0) {
+function candidateName(preset, nameIndex) {
   const nameQualifier = nameIndex > 1 ? `perfil de clínica ${nameIndex}` : "perfil de clínica";
-  const name = nameIndex ? `${preset.nombre} (${nameQualifier})` : preset.nombre;
+  return nameIndex ? `${preset.nombre} (${nameQualifier})` : preset.nombre;
+}
+
+function profileCandidate(businessRef, preset, idIndex = 0, nameIndex = 0) {
+  const name = candidateName(preset, nameIndex);
   const id = idIndex ? `${preset.id}_${idIndex + 1}` : preset.id;
   return {
     preset,
@@ -57,6 +62,37 @@ function preparedProfile(id, businessId, preset, name, predefined) {
   };
 }
 
+// Conserva el ID si el nombre anterior ya estaba asignado a un perfil exclusivo de Recepción.
+async function planReceptionRename(transaction, businessRef, candidate, defaultProfile, defaultReservation, legacyReservation) {
+  const {preset} = candidate;
+  const businessId = businessRef.id;
+  const nameIndex = businessRef.collection("perfilesEmpleadosNombres");
+  const defaultName = String(defaultProfile.get("nombre") ?? "");
+  const generatedLegacyName = /^secretaría \(perfil de clínica(?: \d+)?\)$/.test(normalizedName(defaultName));
+  const formerName = generatedLegacyName ? defaultName : preset.nombreAnterior;
+  const formerReservation = generatedLegacyName ? await transaction.get(nameIndex.doc(profileNameKey(formerName))) : legacyReservation;
+  const formerId = formerReservation.get("negocioId") === businessId ? formerReservation.get("profileId") : null;
+  let legacy = generatedLegacyName || formerId === defaultProfile.id ? defaultProfile : null;
+  if (!legacy && typeof formerId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(formerId)) {
+    legacy = await transaction.get(defaultProfile.ref.parent.doc(formerId));
+  }
+  if (!hasExactAccess(legacy, businessId, preset) || normalizedName(legacy.get("nombre")) !== normalizedName(formerName)) return null;
+
+  let name = candidate.name;
+  let reservation = defaultReservation;
+  for (let index = 1; reservation.exists &&
+      (reservation.get("negocioId") !== businessId || reservation.get("profileId") !== legacy.id); index += 1) {
+    name = candidateName(preset, index);
+    reservation = await transaction.get(nameIndex.doc(profileNameKey(name)));
+  }
+  return {
+    renameRef: legacy.ref,
+    nameRef: reservation.exists ? null : reservation.ref,
+    formerNameRef: formerId === legacy.id ? formerReservation.ref : null,
+    result: preparedProfile(legacy.id, businessId, preset, name, legacy.id.startsWith(preset.id)),
+  };
+}
+
 async function prepararPerfilesVeterinariaHandler(request, {db, HttpsError, FieldValue, requireBusinessAccess}) {
   const context = await requireBusinessAccess(request, {db, HttpsError}, {
     roles: ["OWNER", "ADMIN"],
@@ -68,10 +104,12 @@ async function prepararPerfilesVeterinariaHandler(request, {db, HttpsError, Fiel
   const userRef = db.collection("usuarios").doc(uid);
   const taxRef = businessRef.collection("configuracion").doc("impuestos");
   const defaults = VETERINARY_PROFILES.map((preset) => profileCandidate(businessRef, preset));
+  const [reception] = defaults;
+  const legacyNameRef = reception.nameRef.parent.doc(profileNameKey(reception.preset.nombreAnterior));
 
   return db.runTransaction(async (transaction) => {
-    const [business, actor, user, tax, ...initialSnapshots] = await transaction.getAll(
-      businessRef, membershipRef, userRef, taxRef,
+    const [business, actor, user, tax, legacyReservation, ...initialSnapshots] = await transaction.getAll(
+      businessRef, membershipRef, userRef, taxRef, legacyNameRef,
       ...defaults.flatMap(({profileRef, nameRef}) => [profileRef, nameRef]),
     );
     validateBusinessSnapshot(business, HttpsError);
@@ -82,9 +120,11 @@ async function prepararPerfilesVeterinariaHandler(request, {db, HttpsError, Fiel
     assertBusinessModuleEnabled(business, "veterinaria", HttpsError);
     assertBusinessCanOperate(business.data(), resolveBaseTaxSettings(business.data(), tax.data()), HttpsError);
 
-    let pending = defaults;
-    let snapshots = initialSnapshots;
     const plans = new Map();
+    const receptionRename = await planReceptionRename(transaction, businessRef, reception, initialSnapshots[0], initialSnapshots[1], legacyReservation);
+    if (receptionRename) plans.set(reception.preset.id, receptionRename);
+    let pending = receptionRename ? defaults.slice(1) : defaults;
+    let snapshots = receptionRename ? initialSnapshots.slice(2) : initialSnapshots;
 
     // Solo hacen falta lecturas adicionales si ya se reservó algún nombre.
     while (pending.length) {
@@ -126,7 +166,7 @@ async function prepararPerfilesVeterinariaHandler(request, {db, HttpsError, Fiel
 
     const now = FieldValue.serverTimestamp();
     const profiles = VETERINARY_PROFILES.map(({id}) => {
-      const {profileRef, nameRef, result} = plans.get(id);
+      const {profileRef, renameRef, nameRef, formerNameRef, result} = plans.get(id);
       if (profileRef) {
         transaction.create(profileRef, {
           negocioId: businessId,
@@ -139,8 +179,10 @@ async function prepararPerfilesVeterinariaHandler(request, {db, HttpsError, Fiel
           creadoEn: now,
           actualizadoEn: now,
         });
-        transaction.create(nameRef, {negocioId: businessId, profileId: result.id});
       }
+      if (renameRef) transaction.update(renameRef, {nombre: result.nombre, actualizadoPorUid: uid, actualizadoEn: now});
+      if (nameRef) transaction.create(nameRef, {negocioId: businessId, profileId: result.id});
+      if (formerNameRef) transaction.delete(formerNameRef);
       return result;
     });
     return {perfiles: profiles};

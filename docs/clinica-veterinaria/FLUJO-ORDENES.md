@@ -2,21 +2,21 @@
 
 ## Entradas al flujo
 
-- Con cita. Desde **Agenda**, Secretaría puede agendar, asignar al profesional y marcar al paciente como **Presente** al llegar. Si el paciente faltó, usa **Marcar ausente** desde la hora de la cita. Si avisó que no vendrá, usa **Cancelar cita**. Las ausencias y cancelaciones liberan el horario.
-- Sin cita. En **Órdenes de atención**, Secretaría selecciona **Recibir sin cita**, elige un paciente registrado e indica hora, prioridad y motivo. **Recibir y enviar a triage** registra el ingreso como **Pendiente de triage**.
+- Con cita. Desde **Agenda**, Recepción veterinaria puede agendar, asignar al profesional y marcar al paciente como **Presente** al llegar. Si el paciente faltó, usa **Marcar ausente** desde la hora de la cita. Si avisó que no vendrá, usa **Cancelar cita**. Las ausencias y cancelaciones liberan el horario.
+- Sin cita. En **Órdenes de atención**, Recepción veterinaria selecciona **Recibir sin cita**, elige un paciente registrado e indica hora, prioridad y motivo. **Recibir y enviar a triage** registra el ingreso como **Pendiente de triage**.
 - Emergencia. Selecciona **Nueva emergencia** en Órdenes de atención. Usa un paciente registrado y confirma la prioridad de recepción. El sistema la presenta primero en la cola, según la prioridad registrada y la hora de llegada.
-- Solo compra. Desde **Órdenes de atención**, selecciona **Venta directa**. En Secretaría, este botón abre **Nueva venta** en el panel de **Ventas**. Una venta de mostrador no crea cita ni orden clínica.
+- Solo compra. Desde **Órdenes de atención**, selecciona **Venta directa**. En Recepción veterinaria, este botón abre **Nueva venta** en el panel de **Ventas**. Una venta de mostrador no crea cita ni orden clínica.
 
 ## Desde la recepción hasta el cierre
 
-1. Cuando la clínica tiene a alguien activo con perfil de Técnico veterinario, las citas marcadas como presentes y los ingresos sin cita de Secretaría aparecen en su lista **Triage pendiente**. Sin un técnico activo, cada Veterinario ve ahí sus propias citas y los ingresos sin cita aún sin asignar, desde **Mis órdenes**. Para una cita, Secretaría puede asignar o cambiar al profesional antes de generar la orden.
+1. Cuando la clínica tiene a alguien activo con perfil de Técnico veterinario, las citas marcadas como presentes y los ingresos sin cita de Recepción veterinaria aparecen en su lista **Triage pendiente**. Sin un técnico activo, cada Veterinario ve ahí sus propias citas y los ingresos sin cita aún sin asignar, desde **Mis órdenes**. Para una cita, Recepción veterinaria puede asignar o cambiar al profesional antes de generar la orden.
 2. Quien realiza el triage registra los signos, selecciona un box disponible e indica el tipo de atención. En un ingreso sin cita, el Técnico veterinario elige al responsable. Si un Veterinario realiza el triage, la orden queda a su nombre. Al guardar se reserva el box y la orden queda en **Mis órdenes → En espera**. Propietario o Administrador también puede completar el triage de una cita. En una emergencia, la asignación se hace desde la orden.
 3. El profesional asignado inicia la consulta con su cuenta. La pantalla muestra los datos de la orden y hasta tres atenciones anteriores finalizadas del paciente. La ficha conserva el historial completo y las fotos.
 4. Completa el registro clínico y guarda el borrador cuando corresponda. También puedes registrar fotos y marcas.
 5. Desde **Recetas veterinarias**, el profesional asignado puede ingresar los medicamentos, dosis, frecuencia, duración e indicaciones que él determine. La aplicación guarda la receta emitida, su autor y su fecha en el historial. Usa **Imprimir receta** desde la atención o el historial para abrir la hoja A4 con los datos guardados y el espacio de firma y timbre.
 6. En **Servicios y productos utilizados**, registra la consulta y los medicamentos o productos efectivamente usados, con sus cantidades. Los medicamentos que solo se recetaron quedan en la receta.
 7. Cierra la atención. Se libera el box y, cuando existe una cita vinculada, esta refleja el cierre. La orden finalizada aparece en el historial y genera una venta en borrador a nombre del tutor.
-8. Secretaría puede abrir la venta de la atención desde **Ventas** en el menú lateral, revisar los productos y servicios y pulsar **Confirmar venta**. Los perfiles generales de Ventas también pueden confirmarla desde su panel. Los ítems se cargan con el precio de inventario al cierre. Al confirmar se descuenta el stock de los productos. Si falta stock, la venta sigue **Preparada** y la atención sigue cerrada.
+8. Recepción veterinaria puede abrir la venta de la atención desde **Ventas** en el menú lateral, revisar los productos y servicios y pulsar **Confirmar venta**. Los perfiles generales de Ventas también pueden confirmarla desde su panel. Los ítems se cargan con el precio de inventario al cierre. Al confirmar se descuenta el stock de los productos. Si falta stock, la venta sigue **Preparada** y la atención sigue cerrada.
 
 ## Compatibilidad y permisos de revisión
 
@@ -28,22 +28,22 @@ Con ese perfil, cada profesional dispone de **Mis citas** y **Mis órdenes**. Pu
 
 El profesional inicia, registra y cierra las órdenes asignadas a su cuenta que ya tienen box y tipo de atención. Desde la consulta puede registrar fotos, emitir recetas y consultar el catálogo de servicios y productos para registrar su uso clínico. La creación del borrador forma parte del cierre. Los permisos de Ventas controlan quién puede revisar y confirmar el documento comercial.
 
-En cada clínica verificada con Veterinaria habilitada, **Secretaría** y **Técnico veterinario** aparecen automáticamente en **Empleados**. El Propietario o Administrador puede elegirlos al invitar a una persona o al cambiar su perfil en **Usuarios con acceso**. Cada perfil tiene una pantalla operativa en Veterinaria.
+En cada clínica verificada con Veterinaria habilitada, **Recepción veterinaria** y **Técnico veterinario** aparecen automáticamente en **Empleados**. El Propietario o Administrador puede elegirlos al invitar a una persona o al cambiar su perfil en **Usuarios con acceso**. Cada perfil tiene una pantalla operativa en Veterinaria.
 
-- **Secretaría.** Su inicio es **Resumen clínico**, con las citas del día y los totales del módulo. **Agenda**, **Órdenes de atención**, **Recepción veterinaria** y **Ventas** están en el menú lateral. **Recepción veterinaria** reúne **Boxes**, **Pacientes** y **Clientes**. En **Pacientes → Registrar paciente** puede elegir o registrar al tutor, completar los datos y antecedentes iniciales e ingresar el microchip y una foto opcional con el formulario de cuatro pasos. En **Órdenes de atención** registra los ingresos sin cita para triage y puede asignar profesional, box y tipo de atención al registrar una emergencia.
+- **Recepción veterinaria.** Su inicio es **Resumen clínico**, con las citas del día, las órdenes pendientes y la actividad clínica. **Agenda**, **Órdenes de atención**, **Recepción veterinaria** y **Ventas** están en el menú lateral. **Recepción veterinaria** reúne **Boxes**, **Pacientes** y **Clientes**. En **Pacientes → Registrar paciente** puede elegir o registrar al tutor, completar los datos y antecedentes iniciales e ingresar el microchip y una foto opcional con el formulario de cuatro pasos. En **Órdenes de atención** registra los ingresos sin cita para triage y puede asignar profesional, box y tipo de atención al registrar una emergencia.
 - **Técnico veterinario.** Consulta los ingresos pendientes en **Recepción veterinaria → Agenda**, registra la prioridad y los signos, y elige box y tipo de atención. En los ingresos sin cita también elige al profesional. Puede pulsar **Actualizar** para ver llegadas nuevas mientras tiene la pantalla abierta.
 - **Veterinario.** Con un Técnico veterinario activo, inicia sus atenciones desde las órdenes que le asignen. Si la clínica queda sin Técnico veterinario activo, puede abrir **Mis órdenes → Triage pendiente**, completar el triage de sus citas o tomar un ingreso sin cita y luego iniciar la atención.
 
 Estos permisos operativos consultan los datos necesarios para cada tarea. El acceso a fichas clínicas, fotos, diagnósticos, recetas y cierre corresponde al perfil veterinario y a sus asignaciones.
-En **Pacientes**, Secretaría puede buscar por nombre, especie, tutor o microchip. **Ver ficha** muestra los datos administrativos y la foto de perfil de la mascota. El historial y las fotos clínicas se consultan desde los perfiles clínicos autorizados.
+En **Pacientes**, Recepción veterinaria puede buscar por nombre, especie, tutor, RUT completo o microchip. **Ver ficha** muestra los datos administrativos y la foto de perfil de la mascota. El historial y las fotos clínicas se consultan desde los perfiles clínicos autorizados.
 
-En **Ventas**, Secretaría ve las ventas de las atenciones cerradas de su clínica y las ventas directas que ella preparó. Puede filtrar por **Origen**. **Nueva venta** abre el registro y deja la venta como **Preparada**. Al abrir el número de venta puede revisar ítems y totales y confirmar la operación. El listado muestra el nuevo estado después de la confirmación.
+En **Ventas**, Recepción veterinaria ve las ventas de las atenciones cerradas de su clínica y las ventas directas que ella preparó. Puede filtrar por **Origen**. **Nueva venta** abre el registro y deja la venta como **Preparada**. Al abrir el número de venta puede revisar ítems y totales y confirmar la operación. El listado muestra el nuevo estado después de la confirmación.
 
 Valida con el equipo los tipos de atención y el formato de receta que la clínica quiera entregar. El ingreso de emergencia parte de un paciente registrado.
 
 ## Boxes de atención
 
-Desde **Órdenes de atención → Boxes de atención**, Propietario, Administrador y Secretaría pueden agregar boxes por nombre, por ejemplo **Box 1**, **Box Cirugía** o **Box Emergencia**. Secretaría también puede crearlos desde **Recepción veterinaria → Boxes**. Los nombres distinguen espacios físicos de esa empresa y no se pueden duplicar por cambios de mayúsculas o espacios.
+Desde **Órdenes de atención → Boxes de atención**, Propietario, Administrador y Recepción veterinaria pueden agregar boxes por nombre, por ejemplo **Box 1**, **Box Cirugía** o **Box Emergencia**. Recepción veterinaria también puede crearlos desde **Recepción veterinaria → Boxes**. Los nombres distinguen espacios físicos de esa empresa y no se pueden duplicar por cambios de mayúsculas o espacios.
 
 - **Libre.** Está disponible para asignar a una orden.
 - **Reservado.** Tiene una orden en espera. El panel muestra el paciente y el profesional a cargo.
@@ -65,9 +65,9 @@ Dos veterinarios pueden tener citas a la misma hora. El sistema reserva un cupo 
 
 ## Agenda pública para tutores
 
-Propietario puede ir a **Agenda → Agenda pública → Activar enlace** y copiar el enlace de la clínica. En esa misma pantalla puede pausarlo. La página abre sin cuenta y muestra, por fecha y veterinario, los cupos futuros que caben en ambos horarios y siguen disponibles.
+La agenda pública comienza desactivada. Solo el Propietario puede activar o pausar el enlace desde **Agenda → Agenda pública**. La página abre sin cuenta y muestra, por fecha y veterinario, los cupos futuros que caben en ambos horarios y siguen disponibles.
 
-El tutor elige una hora e ingresa su nombre, el de la mascota, el motivo y un teléfono o correo. Recepción, Propietario o Administrador revisa **Solicitudes pendientes**, vincula una ficha registrada y pulsa **Confirmar cita** o rechaza la solicitud. En una primera visita, registra al tutor y a la mascota antes de confirmar. Los datos de contacto de la solicitud sirven para comunicarse con el tutor y se conservan separados de su ficha de Cliente.
+El tutor elige una hora e ingresa su nombre, el de la mascota, el motivo y un teléfono o correo. Recepción, Propietario o Administrador revisa **Solicitudes pendientes**, vincula una ficha registrada y pulsa **Confirmar cita** o rechaza la solicitud. En una primera visita, registra al tutor y a la mascota antes de confirmar. Los datos de contacto de la solicitud sirven para comunicarse con el tutor y se conservan separados de su ficha de Cliente. Las solicitudes se muestran desde la más antigua. Cada clínica puede tener hasta 100 pendientes y libera un cupo al confirmar o rechazar una solicitud.
 
 El cupo se reserva al confirmar. Si el horario cambió o ya se reservó, la solicitud sigue pendiente para que Recepción contacte al tutor. Al confirmar, la cita entra en la Agenda y usa el flujo de avisos habitual si el tutor tiene correo y los avisos están habilitados.
 

@@ -28,12 +28,22 @@ const ID = /^[A-Za-z0-9_-]{1,120}$/;
 const HOUR = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const MAX_HOURLY_REQUESTS = 20;
+const MAX_PENDING_REQUESTS = 100;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const professionalKey = (token, uid) => hash(token + ":" + uid);
 const settingRef = (businessRef) => businessRef.collection("agendaPublicaVeterinaria").doc("enlace");
+const pendingCountRef = (businessRef) => businessRef.collection("agendaPublicaVeterinaria").doc("pendientes");
 const requests = (businessRef) => businessRef.collection("solicitudesAgendaVeterinaria");
 const linkRef = (db, token) => db.collection("enlacesAgendaPublicaVeterinaria").doc(hash(token));
 const taxRef = (businessRef) => businessRef.collection("configuracion").doc("impuestos");
+
+function pendingRequests(businessRef) {
+  return requests(businessRef).where("negocioId", "==", businessRef.id).where("estado", "==", "pendiente");
+}
+
+function releasePendingRequest(tx, counter) {
+  if (counter.exists) tx.update(counter.ref, {cantidad: Math.max(0, counter.get("cantidad") - 1)});
+}
 
 function assertClinicAvailable(business, tax, HttpsError) {
   validateBusinessSnapshot(business, HttpsError);
@@ -177,9 +187,11 @@ async function solicitarCitaVeterinariaPublicaHandler(request, dependencies) {
   const profileRef = getVeterinaryProfessionalProfileRef(businessRef, (await memberRef.get()).data());
   const userRef = db.collection("usuarios").doc(professionalUid);
   const booking = await prepareAppointmentBooking(businessRef, {fecha, hora, zonaHoraria: timeZone, profesionalUid: professionalUid});
-  const rateId = hash(String(request.rawRequest?.ip || "sin-ip"));
+  const ip = request.rawRequest?.ip?.trim();
+  const rateId = hash(ip ? "ip:" + ip : "contacto:" + (form.correo || form.telefono));
   const rateRef = businessRef.collection("limitesAgendaVeterinaria").doc(rateId);
-  const refs = [context.link, context.setting, businessRef, context.tax, requestRef, rateRef,
+  const counterRef = pendingCountRef(businessRef);
+  const refs = [context.link, context.setting, businessRef, context.tax, requestRef, rateRef, counterRef,
     memberRef, profileRef, userRef, ...booking.refs].filter(Boolean);
 
   await db.runTransaction(async (tx) => {
@@ -203,7 +215,15 @@ async function solicitarCitaVeterinariaPublicaHandler(request, dependencies) {
     if (count >= MAX_HOURLY_REQUESTS) {
       throw new HttpsError("resource-exhausted", "Hay demasiadas solicitudes recientes. Intenta más tarde o contacta a la clínica.");
     }
+    const counter = read(counterRef);
+    // Un enlace creado antes de tener contador puede tener solicitudes activas.
+    const pending = counter.exists ? counter.get("cantidad") :
+      (await tx.get(pendingRequests(businessRef).count())).data().count;
+    if (pending >= MAX_PENDING_REQUESTS) {
+      throw new HttpsError("resource-exhausted", "La clínica tiene demasiadas solicitudes pendientes. Intenta más tarde o contáctala directamente.");
+    }
     tx.set(rateRef, {inicio: windowStart, cantidad: count + 1});
+    tx.set(counterRef, {cantidad: pending + 1});
     tx.create(requestRef, {
       negocioId: businessId, fecha, hora, zonaHoraria: timeZone,
       profesionalUid: professionalUid, profesionalNombre: selected.nombre, ...form,
@@ -264,10 +284,11 @@ async function gestionarAgendaPublicaVeterinariaHandler(request, dependencies) {
   assertReceptionStaff(context.membership, HttpsError);
   const {businessId, businessRef, uid, membership} = context;
   const config = settingRef(businessRef);
+  const counter = pendingCountRef(businessRef);
   const grant = staffGrant(context, dependencies, ["activar", "pausar"].includes(operacion));
   if (operacion === "consultar") {
-    const [setting, pending] = await Promise.all([config.get(), requests(businessRef)
-      .where("negocioId", "==", businessId).where("estado", "==", "pendiente").limit(100).get()]);
+    const [setting, pending] = await Promise.all([config.get(), pendingRequests(businessRef)
+      .orderBy("creadoEn", "asc").limit(MAX_PENDING_REQUESTS).get()]);
     const access = await db.getAll(...grant.refs);
     grant.assert(new Map(access.map((doc) => [doc.ref.path, doc])));
     const active = setting.get("negocioId") === businessId && setting.get("activo") === true;
@@ -278,7 +299,7 @@ async function gestionarAgendaPublicaVeterinariaHandler(request, dependencies) {
       solicitudes: pending.docs.map((doc) => {
         const {fecha, hora, profesionalNombre, nombreTutor, nombreMascota, correo, telefono, motivo} = doc.data();
         return {id: doc.id, fecha, hora, profesionalNombre, nombreTutor, nombreMascota, correo, telefono, motivo};
-      }).sort((left, right) => (left.fecha + left.hora).localeCompare(right.fecha + right.hora)),
+      }),
     };
   }
   if (operacion === "activar" || operacion === "pausar") {
@@ -302,12 +323,13 @@ async function gestionarAgendaPublicaVeterinariaHandler(request, dependencies) {
   const ref = requests(businessRef).doc(solicitudId);
   if (operacion === "rechazar") {
     await db.runTransaction(async (tx) => {
-      const documents = new Map((await tx.getAll(...grant.refs, ref)).map((doc) => [doc.ref.path, doc]));
+      const documents = new Map((await tx.getAll(...grant.refs, ref, counter)).map((doc) => [doc.ref.path, doc]));
       grant.assert(documents);
       const item = scopedRequest(documents.get(ref.path), businessId, HttpsError);
       if (item.estado === "rechazada") return;
       assertPending(item, HttpsError);
       tx.update(ref, {estado: "rechazada", actualizadoEn: FieldValue.serverTimestamp(), actualizadoPorUid: uid});
+      releasePendingRequest(tx, documents.get(counter.path));
     });
     return {guardada: true};
   }
@@ -319,7 +341,7 @@ async function gestionarAgendaPublicaVeterinariaHandler(request, dependencies) {
   const citaId = "publica-" + solicitudId;
   const professionalUserRef = db.collection("usuarios").doc(item.profesionalUid);
   const publicApproval = {
-    refs: [...grant.refs, ref, professionalUserRef],
+    refs: [...grant.refs, ref, professionalUserRef, counter],
     alreadyConfirmed(documents) {
       grant.assert(documents);
       const snapshot = documents.get(ref.path);
@@ -334,8 +356,9 @@ async function gestionarAgendaPublicaVeterinariaHandler(request, dependencies) {
       }
       return false;
     },
-    complete(tx, audit) {
+    complete(tx, audit, documents) {
       tx.update(ref, {...audit, estado: "confirmada", citaId, pacienteId});
+      releasePendingRequest(tx, documents.get(counter.path));
     },
   };
   return guardarCitaVeterinariaHandler({auth: request.auth, data: {

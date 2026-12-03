@@ -143,7 +143,7 @@ function VeterinaryProfilesPanel({profiles, veterinaryProfiles, creatingPreset, 
       <header className="employees-panel-header">
         <div>
           <h2 id="veterinary-profiles-title" className="erp-panel-title">Perfiles para Veterinaria</h2>
-          <p className="erp-secondary-text">Secretaría y Técnico veterinario quedan disponibles automáticamente al invitar a alguien o cambiar su acceso.</p>
+          <p className="erp-secondary-text">Recepción veterinaria y Técnico veterinario quedan disponibles automáticamente al invitar a alguien o cambiar su acceso.</p>
         </div>
       </header>
       <div className="erp-table-region">

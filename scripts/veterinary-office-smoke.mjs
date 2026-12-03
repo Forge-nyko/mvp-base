@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {createHash, randomUUID} from "node:crypto";
 import {createRequire} from "node:module";
 import {deleteApp, initializeApp} from "firebase/app";
 import {connectAuthEmulator, getAuth, signInAnonymously} from "firebase/auth";
@@ -21,7 +21,7 @@ const {prepararPerfilesVeterinariaHandler} = require("../functions/veterinaryEmp
 const {operarRecepcionVeterinariaHandler} = require("../functions/veterinaryOffice");
 const {guardarAtencionVeterinariaHandler} = require("../functions/veterinaryAttentionPersistence");
 const {guardarPacienteVeterinarioHandler} = require("../functions/veterinaryPatientPersistence");
-const {veterinaryBoxId} = require("../functions/veterinaryBoxPersistence");
+const {guardarBoxVeterinarioHandler, veterinaryBoxId} = require("../functions/veterinaryBoxPersistence");
 const {confirmarVentaHandler} = require("../functions/salePersistence");
 const adminApp = admin.initializeApp({projectId});
 const db = admin.firestore();
@@ -87,10 +87,10 @@ try {
   await prepararPerfilesVeterinariaHandler(ownerRequest, dependencies);
   assert.deepEqual((await listarPerfilesEmpleadosHandler(ownerRequest, dependencies)).perfiles, firstProfiles);
   assert.deepEqual(firstProfiles.map(({nombre, modulos}) => ({nombre, modulos})), [
-    {nombre: "Secretaría", modulos: [scope.secretary]},
+    {nombre: "Recepción veterinaria", modulos: [scope.secretary]},
     {nombre: "Técnico veterinario", modulos: [scope.technician]},
   ]);
-  const secretaryProfileId = firstProfiles.find(({nombre}) => nombre === "Secretaría").id;
+  const secretaryProfileId = firstProfiles.find(({nombre}) => nombre === "Recepción veterinaria").id;
   const technicianProfileId = firstProfiles.find(({nombre}) => nombre === "Técnico veterinario").id;
 
   const legacy = (await crearPerfilEmpleadoHandler(memberRequest(outsider.uid, foreignId, {
@@ -99,10 +99,19 @@ try {
   const custom = (await crearPerfilEmpleadoHandler(memberRequest(outsider.uid, foreignId, {
     nombre: "Técnico veterinario", modulos: ["inventario"],
   }), dependencies)).perfil;
+  const formerMembership = db.doc(`membresias/${foreignId}__${secretary.uid}`);
+  await member(secretary.uid, "MEMBER", legacy.id, foreignId);
   await prepararPerfilesVeterinariaHandler(foreignRequest, dependencies);
   const foreignProfiles = (await listarPerfilesEmpleadosHandler(foreignRequest, dependencies)).perfiles;
   assert.equal(foreignProfiles.length, 3);
-  assert.equal(foreignProfiles.find(({modulos}) => modulos.includes(scope.secretary))?.id, legacy.id);
+  const renamed = foreignProfiles.find(({modulos}) => modulos.includes(scope.secretary));
+  assert.equal(renamed?.id, legacy.id);
+  assert.equal(renamed?.nombre, "Recepción veterinaria");
+  assert.equal((await formerMembership.get()).get("profileId"), legacy.id);
+  await formerMembership.delete();
+  const nameIndex = (name) => foreign.collection("perfilesEmpleadosNombres").doc(createHash("sha256").update(name).digest("hex"));
+  assert.equal((await nameIndex("secretaría").get()).exists, false);
+  assert.equal((await nameIndex("recepción veterinaria").get()).get("profileId"), legacy.id);
   assert.deepEqual(foreignProfiles.find(({id}) => id === custom.id)?.modulos, ["inventario"]);
   assert.equal(foreignProfiles.filter(({modulos}) => modulos.includes(scope.technician)).length, 1);
 
@@ -431,6 +440,12 @@ try {
   assert.equal(confirmed[0].stockAplicado, true);
 
   const newBox = {nombre: "Box Mostrador"};
+  const saveBox = (uid, tenant, nombre) => guardarBoxVeterinarioHandler(memberRequest(uid, tenant, {nombre}), dependencies);
+  await assert.rejects(saveBox(secretary.uid, businessId, newBox.nombre), {code: "permission-denied"});
+  await assert.rejects(saveBox(veterinarian.uid, businessId, newBox.nombre), {code: "permission-denied"});
+  await assert.rejects(saveBox(outsider.uid, businessId, newBox.nombre), {code: "permission-denied"});
+  assert.equal((await saveBox(owner.uid, businessId, "Box Propietario")).boxId, veterinaryBoxId("box propietario"));
+  assert.equal((await saveBox(outsider.uid, foreignId, "Box Administrador")).boxId, veterinaryBoxId("box administrador"));
   await assert.rejects(call(technician.uid, "agregarBox", newBox), {code: "permission-denied"});
   const {boxId} = await call(secretary.uid, "agregarBox", newBox);
   assert.equal(boxId, veterinaryBoxId("box mostrador"));

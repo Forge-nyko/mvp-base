@@ -50,7 +50,7 @@ const contact = {nombreTutor: "Tutora ficticia", nombreMascota: "Mascota fictici
 try {
   await Promise.all([
     clinic.set(business), other.set({...business, nombreComercial: "Otra clínica"}),
-    member("owner", "OWNER"), member("secretary", "MEMBER", "secretaria"), member("tech", "MEMBER", "triage"),
+    member("owner", "OWNER"), member("admin", "ADMIN"), member("secretary", "MEMBER", "secretaria"), member("tech", "MEMBER", "triage"),
     member("other-owner", "OWNER", undefined, otherId),
     profile("vet", "veterinaria_asignada"), profile("secretaria", "veterinaria_recepcion"), profile("triage", "veterinaria_triage"),
     clinic.collection("configuracion").doc("veterinariaHorarios").set({negocioId: businessId, dias: hours("08:00", "12:00")}),
@@ -69,7 +69,9 @@ try {
     professional("vet-off", "Cuenta suspendida", "08:00", "12:00"),
   ]);
   await db.doc("usuarios/vet-off").update({estadoPlataforma: "suspendido"});
+  assert.equal((await staff("owner", "consultar")).activo, false);
   await assert.rejects(staff("secretary", "activar"), {code: "permission-denied"});
+  await assert.rejects(staff("admin", "activar"), {code: "permission-denied"});
   await assert.rejects(staff("tech", "consultar"), {code: "permission-denied"});
   await assert.rejects(staff("vet-a", "consultar"), {code: "permission-denied"});
   await assert.rejects(guest(list, {token: "0".repeat(32)}), {code: "not-found"});
@@ -123,7 +125,44 @@ try {
   assert.deepEqual(await staff("owner", "confirmar", {solicitudId: winner.requestId, pacienteId: "mascota"}), {citaId});
   await staff("secretary", "rechazar", {solicitudId: loser.requestId});
   assert.deepEqual((await staff("secretary", "consultar")).solicitudes, []);
+  const counter = clinic.collection("agendaPublicaVeterinaria").doc("pendientes");
+  assert.equal((await counter.get()).get("cantidad"), 0);
   assert.ok(!(await guest(list, {token, fecha})).profesionales.some(({nombre}) => nombre === "Veterinaria Uno"));
+
+  const pending = clinic.collection("solicitudesAgendaVeterinaria");
+  const existing = Array.from({length: 99}, () => randomUUID());
+  const legacy = db.batch();
+  legacy.delete(counter);
+  existing.forEach((id, index) => legacy.set(pending.doc(id), {
+    negocioId: businessId, estado: "pendiente", creadoEn: admin.firestore.Timestamp.fromMillis(index + 1),
+    fecha: index ? fecha : "2099-12-01", hora: "09:30", ...contact,
+  }));
+  await legacy.commit();
+  const nearLimit = [1, 2].map((index) => ({
+    ...request, hora: "10:00", opcion: byName.get("Veterinario Dos").opcion,
+    correo: `tutor-${index}@example.test`, requestId: randomUUID(),
+  }));
+  const withoutIp = (data) => submit({data}, dependencies);
+  const results = await Promise.allSettled(nearLimit.map(withoutIp));
+  assert.equal(results.filter(({status}) => status === "fulfilled").length, 1);
+  assert.equal(results.find(({status}) => status === "rejected").reason.code, "resource-exhausted");
+  const inbox = (await staff("secretary", "consultar")).solicitudes;
+  assert.equal(inbox.length, 100);
+  assert.deepEqual(inbox.slice(0, 99).map(({id}) => id), existing);
+  const accepted = nearLimit[results.findIndex(({status}) => status === "fulfilled")];
+  const blocked = nearLimit.find((item) => item !== accepted);
+  await withoutIp(accepted);
+  assert.equal((await counter.get()).get("cantidad"), 100);
+  await staff("secretary", "rechazar", {solicitudId: accepted.requestId});
+  await staff("secretary", "rechazar", {solicitudId: accepted.requestId});
+  await withoutIp(blocked);
+  assert.equal((await counter.get()).get("cantidad"), 100);
+  const rate = clinic.collection("limitesAgendaVeterinaria");
+  for (const item of nearLimit) {
+    const key = createHash("sha256").update("contacto:" + item.correo).digest("hex");
+    assert.equal((await rate.doc(key).get()).get("cantidad"), 1);
+  }
+  await staff("secretary", "rechazar", {solicitudId: blocked.requestId});
 
   const changedRequest = {...contact, token, fecha, hora: "09:30", opcion: byName.get("Veterinario Dos").opcion, requestId: randomUUID()};
   await guest(submit, changedRequest);
